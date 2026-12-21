@@ -1,0 +1,8 @@
+id = "shelves"
+name = "Shelves"
+version = "0.1.0"
+contract = "1.22"
+description = "Sidebar inbox: pin, snooze and settle sessions; see what needs you first"
+
+[[stores]]
+name = "state"

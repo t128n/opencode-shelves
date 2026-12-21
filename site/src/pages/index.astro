@@ -1,0 +1,206 @@
+---
+import { Image } from "astro:assets"
+import Base from "@/layouts/Base.astro"
+import SidebarDemo from "@/components/SidebarDemo"
+import InstallTabs from "@/components/InstallTabs"
+import CopyCommand from "@/components/CopyCommand"
+import { buttonVariants } from "@/components/ui/button"
+import native from "@/assets/native.png"
+import shelves from "@/assets/shelves.png"
+
+const REPO = "https://github.com/t128n/opencode-shelves"
+const INSTALL = `git clone ${REPO} ~/.config/opencode/plugins/opencode-shelves`
+const T3 = "https://t3.codes/"
+const T3_REPO = "https://github.com/pingdotgg/t3code"
+const T3_DOCS = `${T3_REPO}/blob/main/docs/user/thread-sidebar.md`
+
+const SHELVES = [
+  { name: "Attention", dot: "bg-warning", what: "Approvals, questions and failed runs.", leaves: "You answer, or settle the failure." },
+  { name: "Pinned", dot: "bg-foreground", what: "Sessions you want in view.", leaves: "You unpin, snooze or settle it." },
+  { name: "Inbox", dot: "bg-muted-foreground", what: "Finished runs you have not dealt with, by day.", leaves: "You settle it." },
+  { name: "Working", dot: "bg-info", what: "Everything that is running.", leaves: "The run ends or needs you." },
+  { name: "Snoozed", dot: "bg-muted-foreground/40", what: "Put away for 1 hour, 4 hours, until tomorrow at 9:00, or until it needs you.", leaves: "Time is up, it needs you, or you send a message." },
+  { name: "Settled", dot: "bg-muted-foreground/40", what: "Sessions you have put away as done for now.", leaves: "You send another message." },
+]
+
+const DETAILS = [
+  {
+    title: "You start with an empty inbox",
+    body: "On its first start, Shelves settles every finished session. Only what is running or waiting for you stays out.",
+  },
+  {
+    title: "Undo for five seconds",
+    body: "Settle, snooze and pin show a toast. Click Undo, and the session is back where it was.",
+    keys: "Cmd+Z",
+  },
+  {
+    title: "Shelves doesn’t change your sessions",
+    body: "The plugin reads them and stores its own state in the app. It asks for no special permissions.",
+  },
+]
+
+const LIMITS = [
+  "Shelves needs the Sidebar layout. I tested it with OpenCode Desktop 2.6.6 on macOS.",
+  "OpenCode has no setting to hide its own sidebar, so Shelves pushes it out of view. An app update can break that. The command “Shelves: Show or hide the built-in sidebar” brings the original back.",
+  "The app stores your shelves on this computer and doesn’t sync them.",
+  "Plugins only see your 500 most recent sessions. Search finds the rest.",
+]
+const h2 = "text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+const link = "text-foreground underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground"
+---
+
+<Base
+  title="opencode-shelves | Settle it. Move on."
+  description="Shelves turns the OpenCode Desktop sidebar into an inbox: what needs you is on top, what is done is out of the way. Based on the thread sidebar of T3 Code."
+>
+  <header class="sticky top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl">
+    <nav class="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 font-mono text-sm">
+      <a href="#" class="flex items-center gap-2 font-medium">
+        <img src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`} alt="" class="size-5 rounded-[4px] ring-1 ring-border" />
+        <span>opencode<span class="text-muted-foreground">-shelves</span></span>
+      </a>
+      <div class="flex items-center gap-1 text-muted-foreground">
+        <a href="#shelves" class="hidden rounded-md px-2.5 py-1 hover:text-foreground sm:block">shelves</a>
+        <a href="#credit" class="hidden rounded-md px-2.5 py-1 hover:text-foreground sm:block">credit</a>
+        <a href="#install" class="hidden rounded-md px-2.5 py-1 hover:text-foreground sm:block">install</a>
+        <a href={REPO} class={buttonVariants({ variant: "outline", size: "sm" })}>GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="relative overflow-x-clip">
+      <div class="bg-grid pointer-events-none absolute inset-0 -z-10"></div>
+      <div class="mx-auto grid max-w-6xl gap-12 px-5 pt-16 pb-20 sm:pt-24 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16">
+        <div class="min-w-0">
+          <h1 class="rise text-5xl leading-[0.95] font-semibold tracking-tighter text-balance sm:text-7xl" style="animation-delay:80ms">
+            Settle it.<br />
+            <span class="text-muted-foreground">Move on.</span>
+          </h1>
+          <p class="rise mt-6 max-w-md text-lg text-pretty text-muted-foreground" style="animation-delay:160ms">
+            Shelves turns the OpenCode Desktop sidebar into an inbox, with what needs you on top
+            and what is done out of the way.
+          </p>
+          <div class="rise mt-10 flex max-w-lg flex-col gap-6" style="animation-delay:240ms">
+            <CopyCommand client:load cmd={INSTALL} />
+            <p class="text-sm text-muted-foreground">
+              The system comes from <a class={link} href={T3}>T3 Code</a>. <a class={link} href="#credit">Full credit below.</a>
+            </p>
+          </div>
+        </div>
+        <div class="rise min-w-0" style="animation-delay:200ms">
+          <SidebarDemo client:load />
+        </div>
+      </div>
+    </section>
+
+    <section class="border-t border-border/60 bg-muted/20">
+      <div class="mx-auto grid max-w-6xl gap-10 px-5 py-24 sm:py-32 lg:grid-cols-[1fr_1.6fr] lg:gap-16 [&>*]:min-w-0">
+        <div>
+          <h2 class={h2}>29 sessions, before and after</h2>
+          <p class="mt-4 text-muted-foreground text-pretty">
+            Two agents are at work, three need you and four are ready to read. The other twenty are
+            history, and one line is enough for them.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:gap-6">
+          <figure>
+            <Image src={native} alt="The OpenCode sidebar: one list of recent sessions, with approvals, running and finished sessions mixed" widths={[320, 488]} quality={90} sizes="(min-width: 640px) 320px, 45vw" class="w-full rounded-xl border" />
+            <figcaption class="mt-3 text-sm text-muted-foreground">OpenCode Desktop</figcaption>
+          </figure>
+          <figure>
+            <Image src={shelves} alt="The same sessions with Shelves: Attention 3, Inbox 4, Working 2 and a collapsed Settled shelf with 20" widths={[320, 488]} quality={90} sizes="(min-width: 640px) 320px, 45vw" class="w-full rounded-xl border" />
+            <figcaption class="mt-3 text-sm">With Shelves</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="shelves" class="scroll-mt-14 border-t border-border/60">
+      <div class="mx-auto max-w-6xl px-5 py-24 sm:py-32">
+        <h2 class={h2}>Sessions sort themselves.</h2>
+        <p class="mt-4 max-w-xl text-muted-foreground text-pretty">
+          A session changes shelves as it runs, asks and finishes. You decide when it is done:
+          one click settles it, a right-click snoozes or pins it.
+        </p>
+        <dl class="mt-12">
+          {SHELVES.map((s) => (
+            <div class="grid gap-x-8 gap-y-1 border-b-2 border-foreground/15 pt-7 pb-3 sm:grid-cols-[10rem_1.5fr_1fr] sm:items-baseline">
+              <dt class="flex items-center gap-3 text-lg font-medium"><span class={`size-2 rounded-full ${s.dot}`} />{s.name}</dt>
+              <dd class="text-pretty">{s.what}</dd>
+              <dd class="text-sm text-muted-foreground text-pretty">Leaves when: {s.leaves}</dd>
+            </div>
+          ))}
+        </dl>
+        <div class="mt-16 grid gap-10 md:grid-cols-3">
+          {DETAILS.map((d) => (
+            <div>
+              <h3 class="font-medium">{d.title}</h3>
+              <p class="mt-2 text-sm text-muted-foreground text-pretty">
+                {d.body}{d.keys && <> <kbd class="text-foreground">{d.keys}</kbd> works too.</>}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section id="credit" class="scroll-mt-14 bg-foreground text-background">
+      <div class="mx-auto grid max-w-6xl gap-10 px-5 py-24 sm:py-32 lg:grid-cols-[1.2fr_1fr] lg:gap-20">
+        <div>
+          <h2 class="text-4xl leading-none font-semibold tracking-tighter text-balance sm:text-6xl">The system is T3 Code’s.</h2>
+          <div class="mt-10 flex flex-wrap gap-3">
+            <a href={T3} class="rounded-md bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-background/85">Visit t3.codes</a>
+            <a href={T3_REPO} class="rounded-md border border-background/25 px-4 py-2 text-sm font-medium hover:bg-background/5">T3 Code on GitHub</a>
+          </div>
+        </div>
+        <div class="space-y-5 text-pretty text-background/75">
+          <p>The T3 Code team at T3 Tools came up with everything that makes this work:</p>
+          <ul class="list-disc space-y-1.5 pl-5">
+            <li>Settling a thread that is done for now, until the next message</li>
+            <li>Snoozing a thread until later, or until the agent needs you</li>
+            <li>Five seconds to undo</li>
+          </ul>
+          <p>
+            Read how the original works in{" "}
+            <a class="text-background underline underline-offset-4" href={T3_DOCS}>T3 Code’s thread sidebar docs</a>.
+          </p>
+          <p>
+            Shelves is that idea for OpenCode Desktop. I wrote the code from scratch, but the thinking is
+            theirs.
+          </p>
+          <p>
+            T3 Code also settles threads by itself, groups them, syncs across devices and has mobile apps. It is free and open source, and it runs OpenCode too. If you like Shelves, try
+            the original.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="mx-auto grid max-w-6xl scroll-mt-14 gap-10 px-5 py-24 sm:py-32 lg:grid-cols-[1fr_1.6fr] lg:gap-16 [&>*]:min-w-0">
+      <div>
+        <h2 class={h2}>A clone is the install.</h2>
+        <p class="mt-4 text-muted-foreground text-pretty">For OpenCode Desktop 2.6.6 and later.</p>
+      </div>
+      <div class="min-w-0">
+        <div class="rounded-xl border bg-card p-5 sm:p-6">
+          <InstallTabs client:visible />
+        </div>
+        <h3 class="mt-14 font-medium">Layout, compatibility and sync limits</h3>
+        <ul class="mt-3 divide-y text-sm text-muted-foreground">
+          {LIMITS.map((l) => <li class="py-4 text-pretty">{l}</li>)}
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-border/60">
+    <div class="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-10 gap-y-3 px-5 py-10 text-xs text-muted-foreground">
+      <p class="max-w-xl text-pretty">
+        Based on the thread sidebar of <a href={T3} class={link}>T3 Code</a> by T3 Tools Inc. Shelves is an independent plugin,
+        not affiliated with T3 Tools or OpenCode. MIT license.
+      </p>
+      <a href={REPO} class="font-mono hover:text-foreground">Shelves on GitHub</a>
+    </div>
+  </footer>
+</Base>

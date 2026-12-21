@@ -1,0 +1,14 @@
+{
+  "name": "opencode-shelves",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/t128n/opencode-shelves.git"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "e2e": "node --test --test-reporter=spec e2e/"
+  }
+}
