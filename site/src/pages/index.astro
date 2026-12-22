@@ -199,7 +199,10 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
         Based on the thread sidebar of <a href={T3} class={link}>T3 Code</a> by T3 Tools Inc. Shelves is an independent plugin,
         not affiliated with T3 Tools or OpenCode. MIT license.
       </p>
-      <a href={REPO} class="font-mono hover:text-foreground">Shelves on GitHub</a>
+      <div class="flex gap-6 font-mono">
+        <a href="https://opencode.ai" class="hover:text-foreground">Built with opencode.ai</a>
+        <a href={REPO} class="hover:text-foreground">Shelves on GitHub</a>
+      </div>
     </div>
   </footer>
 </Base>
