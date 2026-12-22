@@ -33,6 +33,7 @@ const avatarOf = (name) => AVATARS[[...name].reduce((hash, char) => (hash * 31 +
 
 module.exports = plugin.defineWindow((ctx) => {
     const Commands = ctx.GetService("Commands");
+    const Composer = ctx.GetService("Composer");
     const Layout = ctx.GetService("Layout");
     const Menu = ctx.GetService("Menu");
     const Models = ctx.GetService("Models");
@@ -326,13 +327,13 @@ module.exports = plugin.defineWindow((ctx) => {
             row.shelf === "inbox" && shelves.canSettle(session) && rowButton(`act ${key}`, "settle", `Settle: ${title}`, () => settle(session), true),
         ].filter(Boolean) : [];
         const model = modelOf(session);
-        return rowFrame(row, routed, { direction: "col", px: 12, py: 10, gap: 3, label: `${title}, ${project.name}, ${signal?.label ?? shelves.span(now - shelves.activity(session))}` }, [
+        return rowFrame(row, routed, { direction: "col", px: 8, py: 6, gap: 1, label: `${title}, ${project.name}, ${signal?.label ?? shelves.span(now - shelves.activity(session))}` }, [
             ui.row({ w: "full", h: 18, gap: 8, align: "center" }, [
                 tile(project),
                 ui.text(project.name, { size: 12, color: "text-weak", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true }),
-                hovered === key && buttons.length > 0 ? ui.row({ gap: 2, mr: -5, shrink: false }, buttons) : aside(row, now, { quiet: parked }),
+                hovered === key && buttons.length > 0 ? ui.row({ gap: 2, mr: -3, shrink: false }, buttons) : aside(row, now, { quiet: parked }),
             ]),
-            ui.text(title, { size: 14, lineHeight: 20, weight: "medium", noWrap: true, truncate: true, w: "full", color: loud ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
+            ui.text(title, { size: 14, lineHeight: 18, weight: "medium", noWrap: true, truncate: true, w: "full", color: loud ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
             model && ui.text(model, { size: 12, color: "text-weak", noWrap: true, truncate: true, w: "full" }),
         ].filter(Boolean));
     }
@@ -341,7 +342,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function drawPinned(row, routed, now) {
         const { key, session } = row;
         const title = titleOf(session);
-        return rowFrame(row, routed, { direction: "row", h: 34, pl: 8, pr: 12, gap: 8, align: "center", label: `${title}, pinned` }, [
+        return rowFrame(row, routed, { direction: "row", h: 30, pl: 4, pr: 8, gap: 6, align: "center", label: `${title}, pinned` }, [
             ui.iconButton({ key: `pin ${key}`, icon: "pin-filled", label: `Unpin: ${title}`, help: "Unpin", size: "small", color: "icon-weak", onPress: () => togglePin(session) }),
             ui.text(title, { size: 14, weight: "medium", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: isRouted(session, routed) ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
             aside(row, now),
@@ -355,7 +356,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const back = entry.snoozed ? "Wake now" : "Move to inbox";
         let when = shelves.span(now - shelves.activity(session));
         if (entry.snoozed) when = entry.snoozed.until ? `in ${shelves.span(entry.snoozed.until - now)}` : "until needed";
-        return rowFrame(row, routed, { direction: "row", h: 34, px: 12, gap: 8, align: "center", label: `${title}, ${project.name}, ${when}` }, [
+        return rowFrame(row, routed, { direction: "row", h: 30, px: 8, gap: 8, align: "center", label: `${title}, ${project.name}, ${when}` }, [
             tile(project),
             ui.text(title, { grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: "text-base", hoverGroupColor: "text-strong" }),
             hovered === key
@@ -364,10 +365,21 @@ module.exports = plugin.defineWindow((ctx) => {
         ]);
     }
 
-    // Unsent drafts live only in the app's own list, so the shelves show them too.
+    // Unsent drafts live only in the app's own list, so the shelves show them too: the one open
+    // now, and those with something typed. An empty draft left behind is not worth a row.
+    const typed = new Set();
+    Composer.TextChanged.Connect((text) => {
+        const tab = Tabs.List().find((each) => each.active && each.kind === "draft");
+        if (!tab || typed.has(tab.id) === !!text.trim()) return;
+        if (text.trim()) typed.add(tab.id);
+        else typed.delete(tab.id);
+        changed.Fire();
+    });
+    const shownDrafts = () => Tabs.List().filter((tab) => tab.kind === "draft" && (tab.active || typed.has(tab.id)));
+
     function drawDraft(tab) {
         return ui.row(
-            { key: `draft ${tab.id}`, w: "full", h: 34, px: 12, gap: 8, align: "center", radius: 8, shrink: false, role: "button", focusable: true, label: "Draft", hover: "surface-hover", selected: tab.active, onPress: () => Tabs.Focus(tab.id) },
+            { key: `draft ${tab.id}`, w: "full", h: 30, px: 8, gap: 8, align: "center", radius: 8, shrink: false, role: "button", focusable: true, label: "Draft", hover: "surface-hover", selected: tab.active, onPress: () => Tabs.Focus(tab.id) },
             [ui.icon("compose", { size: 14, color: "icon-weak" }), ui.text("New session", { size: 14, weight: "medium", grow: 1, color: "text-base" })],
         );
     }
@@ -375,7 +387,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function drawHeader() {
         const filtered = !!store.Get().project;
         const bind = Commands.Keybind("tab.new") ?? Commands.Keybind("session.new");
-        return ui.row({ key: "shelves-header", w: "full", h: 48, pl: 10, pr: 6, gap: 2, align: "center", shrink: false }, [
+        return ui.row({ key: "shelves-header", w: "full", h: 40, gap: 2, align: "center", shrink: false }, [
             ui.field({ key: "search", editor: query, variant: "filter", placeholder: "Search", label: "Search sessions", grow: 1, minW: 0, keys: ["Escape"] }),
             ui.iconButton({
                 key: "filter", icon: "filter", label: "Filter and sort", help: "Filter and sort", menuTrigger: true, pressed: filtered, expanded: filterOpen,
@@ -399,7 +411,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const toggle = () => setView({ closed: { ...store.Get().closed, [shelf.id]: !shelf.closed } });
         return ui.row(
             {
-                key: `shelf ${shelf.id}`, w: "full", h: 34, px: 12, gap: 8, align: "center", radius: 8, shrink: false, hover: "surface-hover", focusable: true,
+                key: `shelf ${shelf.id}`, w: "full", h: 30, px: 8, gap: 8, align: "center", radius: 8, shrink: false, hover: "surface-hover", focusable: true,
                 role: "button", label: `${shelf.title}, ${shelf.rows.length}, ${shelf.closed ? "collapsed" : "expanded"}`, onPress: toggle,
             },
             [
@@ -419,21 +431,21 @@ module.exports = plugin.defineWindow((ctx) => {
                 settledRows += SETTLED_PAGE;
                 changed.Fire();
             };
-            rows.push(ui.row({ key: "more", w: "full", h: 30, px: 12, align: "center", radius: 8, hover: "surface-hover", role: "button", focusable: true, label, onPress: showMore }, [
+            rows.push(ui.row({ key: "more", w: "full", h: 28, px: 8, align: "center", radius: 8, hover: "surface-hover", role: "button", focusable: true, label, onPress: showMore }, [
                 ui.text(label, { size: 12, color: "text-weak" }),
             ]));
         }
-        return ui.col({ key: "rows settled", w: "full", maxH: SETTLED_HEIGHT, shrink: false, scrollY: true, gap: 2 }, rows);
+        return ui.col({ key: "rows settled", w: "full", maxH: SETTLED_HEIGHT, shrink: false, scrollY: true, gap: 1 }, rows);
     }
 
     function drawShelves(state, sessions, routed, now, alone) {
         const by = Object.fromEntries(shelves.arrange(state, sessions).map((shelf) => [shelf.id, shelf]));
         const { pinned, inbox, working, snoozed, settled } = by;
-        const drafts = alone ? Tabs.List().filter((tab) => tab.kind === "draft").map(drawDraft) : [];
+        const drafts = alone ? shownDrafts().map(drawDraft) : [];
         const list = [
-            pinned.rows.length > 0 && ui.col({ key: "shelf pinned", w: "full", gap: 2, shrink: false, role: "list", label: `Pinned, ${pinned.rows.length}` }, pinned.rows.map((row) => drawPinned(row, routed, now))),
-            pinned.rows.length > 0 && (inbox.rows.length > 0 || drafts.length > 0) && ui.divider({ key: "pinned end", mx: 12, my: 6 }),
-            ui.col({ key: "shelf inbox", w: "full", gap: 2, shrink: false, role: "list", label: `Inbox, ${inbox.rows.length}` }, [
+            pinned.rows.length > 0 && ui.col({ key: "shelf pinned", w: "full", gap: 1, shrink: false, role: "list", label: `Pinned, ${pinned.rows.length}` }, pinned.rows.map((row) => drawPinned(row, routed, now))),
+            pinned.rows.length > 0 && (inbox.rows.length > 0 || drafts.length > 0) && ui.divider({ key: "pinned end", mx: 8, my: 4 }),
+            ui.col({ key: "shelf inbox", w: "full", gap: 1, shrink: false, role: "list", label: `Inbox, ${inbox.rows.length}` }, [
                 ...drafts,
                 ...inbox.rows.map((row) => drawCard(row, routed, now)),
             ]),
@@ -441,9 +453,9 @@ module.exports = plugin.defineWindow((ctx) => {
         ];
         const dock = [
             working.rows.length > 0 && drawToggle(working),
-            working.rows.length > 0 && !working.closed && ui.col({ key: "rows working", w: "full", gap: 2, shrink: false }, working.rows.map((row) => drawCard(row, routed, now))),
+            working.rows.length > 0 && !working.closed && ui.col({ key: "rows working", w: "full", gap: 1, shrink: false }, working.rows.map((row) => drawCard(row, routed, now))),
             snoozed.rows.length > 0 && drawToggle(snoozed),
-            snoozed.rows.length > 0 && !snoozed.closed && ui.col({ key: "rows snoozed", w: "full", gap: 2, shrink: false }, snoozed.rows.map((row) => drawParked(row, routed, now))),
+            snoozed.rows.length > 0 && !snoozed.closed && ui.col({ key: "rows snoozed", w: "full", gap: 1, shrink: false }, snoozed.rows.map((row) => drawParked(row, routed, now))),
             drawToggle(settled),
             !settled.closed && drawSettled(settled, routed, now),
         ];
@@ -456,7 +468,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const more = ui.button({ key: "search all", text: "Search all sessions", size: "small", variant: "ghost", onPress: () => Commands.Run("sessions") });
             return [drawEmpty("No matches", more)];
         }
-        return [ui.col({ key: "search results", w: "full", gap: 2, shrink: false, role: "list", label: `Results, ${found.length}` }, found.map((row) => drawCard(row, routed, now)))];
+        return [ui.col({ key: "search results", w: "full", gap: 1, shrink: false, role: "list", label: `Results, ${found.length}` }, found.map((row) => drawCard(row, routed, now)))];
     }
 
     query.Changed.Connect(() => changed.Fire());
@@ -496,8 +508,8 @@ module.exports = plugin.defineWindow((ctx) => {
             const height = alone ? { h: Math.max(SHARED_HEIGHT / 2, windowHeight - HEADER_HEIGHT) } : { maxH: SHARED_HEIGHT };
             const shelf = ui.col({ key: "shelves", w: "full", ...height, shrink: false, role: "region", label: "Shelves" }, [
                 drawHeader(),
-                ui.col({ key: "list", w: "full", grow: 1, minH: 0, shrink: true, scrollY: true, gap: 2, px: 6, pt: 2, pb: 8 }, list),
-                dock.length > 0 && ui.frame({ key: "dock", w: "full", shrink: false, gap: 2, px: 6, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
+                ui.col({ key: "list", w: "full", grow: 1, minH: 0, shrink: true, scrollY: true, gap: 1, pb: 8 }, list),
+                dock.length > 0 && ui.frame({ key: "dock", w: "full", shrink: false, gap: 1, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
             ].filter(Boolean));
             return alone ? ui.col({ key: "cover", w: "full", h: TALLER_THAN_ANY_WINDOW, shrink: false }, [shelf]) : shelf;
         },
@@ -546,7 +558,12 @@ module.exports = plugin.defineWindow((ctx) => {
 
     Sessions.Changed.Connect(sync);
     Sessions.RoutedChanged.Connect(sync);
-    Tabs.Changed.Connect(() => changed.Fire());
+    Tabs.Changed.Connect(() => {
+        // Forget drafts whose tab closed or was sent.
+        const open = new Set(Tabs.List().map((tab) => tab.id));
+        for (const id of typed) if (!open.has(id)) typed.delete(id);
+        changed.Fire();
+    });
     store.Changed.Connect(() => changed.Fire());
     sync();
 });
