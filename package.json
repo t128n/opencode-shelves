@@ -7,6 +7,9 @@
     "type": "git",
     "url": "git+https://github.com/t128n/opencode-shelves.git"
   },
+  "exports": {
+    "./gui-experimental": "./plugin.toml"
+  },
   "scripts": {
     "test": "node --test test/",
     "e2e": "node --test --test-reporter=spec e2e/"

@@ -28,6 +28,12 @@ Then:
 2. Choose **Enable** when it asks about Shelves.
 3. Set **Settings › Preferences › Layout** to **Sidebar**. The Tabs layout has no sidebar to draw in.
 
+If you keep the clone somewhere else, add its path to `plugins` in `~/.config/opencode/opencode.jsonc` instead:
+
+```jsonc
+{ "plugins": ["~/src/opencode-shelves"] }
+```
+
 ## Try it without installing
 
 Quit OpenCode Desktop, then start it from this folder with the plugin loaded:

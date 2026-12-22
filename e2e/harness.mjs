@@ -35,8 +35,13 @@ export async function until(what, check, timeout = 20_000) {
   throw new Error(`Timed out: ${what}${last ? ` (${last.message})` : ""}`);
 }
 
-/** `snoozeHour` shortens the plugin copy's hour, so a test can see a snooze run out. */
-export async function start({ snoozeHour } = {}) {
+/**
+ * `snoozeHour` shortens the plugin copy's hour, so a test can see a snooze run out. `install` says how
+ * the app finds the plugin: "flag" (`--plugin-dir`), "config" or "config ~" (`plugins` in
+ * opencode.json, with a full path or one from `~`) or "folder" (`~/.config/opencode/plugins`). All but
+ * the flag make the app ask first.
+ */
+export async function start({ snoozeHour, install = "flag" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-shelves-"));
   const dir = (name) => {
     const full = path.join(root, name);
@@ -45,8 +50,8 @@ export async function start({ snoozeHour } = {}) {
   };
   const llm = await startMockLlm();
   const project = dir("project");
-  const plugin = dir("plugins/shelves");
-  for (const file of ["plugin.toml", "init.js", "shelves.js", "icons"]) fs.cpSync(path.join(PLUGIN, file), path.join(plugin, file), { recursive: true });
+  const plugin = dir({ folder: "home/.config/opencode/plugins/opencode-shelves", "config ~": "home/src/opencode-shelves" }[install] ?? "plugins/shelves");
+  for (const file of ["package.json", "plugin.toml", "init.js", "shelves.js", "icons"]) fs.cpSync(path.join(PLUGIN, file), path.join(plugin, file), { recursive: true });
 
   if (snoozeHour) {
     const file = path.join(plugin, "shelves.js");
@@ -74,6 +79,8 @@ export async function start({ snoozeHour } = {}) {
     path.join(dir("config/opencode"), "opencode.json"),
     JSON.stringify({
       model: "mock/mock",
+      ...(install === "config" && { plugins: [plugin] }),
+      ...(install === "config ~" && { plugins: ["~/src/opencode-shelves"] }),
       providers: {
         mock: {
           name: "Mock",
@@ -128,7 +135,7 @@ export async function start({ snoozeHour } = {}) {
       path.join(registry, "shelves.json"),
       JSON.stringify({ endpoints: { ui: `ws://127.0.0.1:${uiPort}` }, viewport: { cols: 1280, rows: 900 }, display: { scale: 2, theme: "dark" } }),
     );
-    desktop = run("desktop", path.join(APP, "Contents/MacOS/OpenCode"), ["--server", base, "--directory", project, "--plugin-dir", plugin], {
+    desktop = run("desktop", path.join(APP, "Contents/MacOS/OpenCode"), ["--server", base, "--directory", project, ...(install === "flag" ? ["--plugin-dir", plugin] : [])], {
       OPENCODE_DRIVE: "shelves",
       DRIVE_REGISTRY_DIR: registry,
       RUNE_DIRS_ROOT: dir("rune"),
@@ -160,7 +167,7 @@ export async function start({ snoozeHour } = {}) {
         socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
       });
     await ui.call("simulation.handshake", { client: { name: "shelves-e2e", version: "1" }, offeredVersions: [1], expectedRole: "ui", requiredCapabilities: [] });
-    await until("the first screen", () => ui.find((node) => node.id === "prompt"));
+    await until("the first screen", () => ui.find((node) => node.id === "prompt" || node.id === "plugin-trust-enable"));
     // The sidebar still shifts while the first screen settles in.
     await sleep(800);
   }
