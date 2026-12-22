@@ -39,10 +39,10 @@ const DETAILS = [
 ]
 
 const LIMITS = [
-  "Shelves needs the Sidebar layout. I tested it with OpenCode Desktop 2.6.6 on macOS.",
-  "OpenCode has no setting to hide its own sidebar, so Shelves pushes it out of view. An app update can break that. The command “Shelves: Show or hide the built-in sidebar” brings the original back.",
+  "Shelves needs OpenCode Desktop 2.6.6 or later in the Sidebar layout. It is tested on macOS.",
+  "OpenCode has no setting to hide its own sidebar, so Shelves pushes it out of view. An app update can break this. The command “Shelves: Show or hide the built-in sidebar” shows the original again.",
   "The app stores your shelves on this computer and doesn’t sync them.",
-  "Plugins only see your 500 most recent sessions. Search finds the rest.",
+  "Plugins see the 500 most recent sessions. “Search all sessions” uses the app’s own search, which finds the rest.",
 ]
 const h2 = "text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
 const link = "text-foreground underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground"
@@ -98,8 +98,8 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
         <div>
           <h2 class={h2}>29 sessions, before and after</h2>
           <p class="mt-4 text-muted-foreground text-pretty">
-            Two agents are at work, three need you and four are ready to read. The other twenty are
-            history, and one line is enough for them.
+            Two agents are at work, three sessions need you and four are ready to read. The other
+            twenty fold into one Settled line.
           </p>
         </div>
         <div class="grid grid-cols-2 gap-3 sm:gap-6">
@@ -117,7 +117,7 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
 
     <section id="shelves" class="scroll-mt-14 border-t border-border/60">
       <div class="mx-auto max-w-6xl px-5 py-24 sm:py-32">
-        <h2 class={h2}>Sessions sort themselves.</h2>
+        <h2 class={h2}>Shelves sorts sessions as they run.</h2>
         <p class="mt-4 max-w-xl text-muted-foreground text-pretty">
           A session changes shelves as it runs, asks and finishes. You decide when it is done:
           point at a row to pin or settle it, right-click to snooze. Search and the project filter
@@ -155,7 +155,7 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
           </div>
         </div>
         <div class="space-y-5 text-pretty text-background/75">
-          <p>The T3 Code team at T3 Tools came up with everything that makes this work:</p>
+          <p>These parts of Shelves come from T3 Code by T3 Tools:</p>
           <ul class="list-disc space-y-1.5 pl-5">
             <li>Settling a thread that is done for now, until the next message</li>
             <li>Snoozing a thread until later, or until the agent needs you</li>
@@ -166,12 +166,11 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
             <a class="text-background underline underline-offset-4" href={T3_DOCS}>T3 Code’s thread sidebar docs</a>.
           </p>
           <p>
-            Shelves is that idea for OpenCode Desktop. I wrote the code from scratch, but the thinking is
-            theirs.
+            Shelves brings that system to OpenCode Desktop. Its code is new. The design is T3 Code’s.
           </p>
           <p>
-            T3 Code also settles threads by itself, groups them, syncs across devices and has mobile apps. It is free and open source, and it runs OpenCode too. If you like Shelves, try
-            the original.
+            T3 Code also settles threads automatically, groups them, syncs across devices and has mobile apps.
+            It is free, open source and runs OpenCode.
           </p>
         </div>
       </div>
@@ -179,7 +178,7 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
 
     <section id="install" class="mx-auto grid max-w-6xl scroll-mt-14 gap-10 px-5 py-24 sm:py-32 lg:grid-cols-[1fr_1.6fr] lg:gap-16 [&>*]:min-w-0">
       <div>
-        <h2 class={h2}>A clone is the install.</h2>
+        <h2 class={h2}>Install</h2>
         <p class="mt-4 text-muted-foreground text-pretty">For OpenCode Desktop 2.6.6 and later.</p>
       </div>
       <div class="min-w-0">
