@@ -28,8 +28,6 @@ const SIGNALS = {
     working: { label: "Working", icon: "status-working", color: "text-weak" },
 };
 const AVATARS = ["avatar-orange", "avatar-yellow", "avatar-cyan", "avatar-green", "avatar-red", "avatar-pink", "avatar-blue", "avatar-purple"];
-// Hides a row's status while the pointer is on the row, so its buttons take the place.
-const HIDDEN = ui.hex("#00000000");
 
 const avatarOf = (name) => AVATARS[[...name].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % AVATARS.length];
 
@@ -153,12 +151,21 @@ module.exports = plugin.defineWindow((ctx) => {
     // ----- actions -----
 
     let undo = null;
+    // The row under the pointer, which shows its buttons in place of its status.
+    let hovered = null;
+    function setHovered(key) {
+        if (key === hovered) return;
+        hovered = key;
+        changed.Fire();
+    }
 
     function act(session, message, next) {
         const key = shelves.keyOf(session);
         const before = store.Get().entries[key];
         store.Set(next);
         undo?.toast.Dismiss();
+        // The row moves away from under the pointer.
+        hovered = null;
         const step = {
             run() {
                 if (undo !== step) return;
@@ -273,8 +280,7 @@ module.exports = plugin.defineWindow((ctx) => {
         ]);
     }
 
-    // A small button on a row. Shown only while the pointer or keyboard is on the row, in place of
-    // what `hideOnHover` marks.
+    // A small button on a row, shown in place of its status while the pointer is on the row.
     function rowButton(key, icon, label, run, strong) {
         return ui.box(
             {
@@ -284,15 +290,14 @@ module.exports = plugin.defineWindow((ctx) => {
             [ui.icon(icon, { size: 15, color: strong ? "icon-strong" : "icon-base" })],
         );
     }
-    const hideOnHover = { hoverGroupColor: HIDDEN };
 
     // Status, or else how long ago, at a row's end.
     function aside(row, now, { quiet } = {}) {
         const signal = !quiet && SIGNALS[row.signal];
-        if (!signal) return ui.text(shelves.span(now - shelves.activity(row.session)), { size: 12, color: "text-weak", tabular: true, noWrap: true, ...hideOnHover });
+        if (!signal) return ui.text(shelves.span(now - shelves.activity(row.session)), { size: 12, color: "text-weak", tabular: true, noWrap: true });
         return ui.row({ gap: 5, align: "center", shrink: false }, [
-            ui.icon(signal.icon, { size: 14, color: signal.color, ...hideOnHover }),
-            ui.text(signal.label, { size: 12, weight: "medium", color: signal.color, noWrap: true, ...hideOnHover }),
+            ui.icon(signal.icon, { size: 14, color: signal.color }),
+            ui.text(signal.label, { size: 12, weight: "medium", color: signal.color, noWrap: true }),
         ]);
     }
 
@@ -301,6 +306,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return ui.frame(
             {
                 key: `row ${key}`, w: "full", radius: 8, shrink: false, role: "button", focusable: true, hover: "surface-hover", hoverGroup: true,
+                onHover: (event) => setHovered(event.entered ? key : hovered === key ? null : hovered),
                 selected: isRouted(session, routed), onPress: () => open(session), onContextMenu: (event) => openMenu(row, event),
                 ...props,
             },
@@ -324,10 +330,7 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.row({ w: "full", h: 18, gap: 8, align: "center" }, [
                 tile(project),
                 ui.text(project.name, { size: 12, color: "text-weak", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true }),
-                ui.box({ align: "center", justify: "end", shrink: false }, [
-                    aside(row, now, { quiet: parked }),
-                    buttons.length > 0 && ui.row({ gap: 2, mr: -5, revealOnHover: true }, buttons),
-                ].filter(Boolean)),
+                hovered === key && buttons.length > 0 ? ui.row({ gap: 2, mr: -5, shrink: false }, buttons) : aside(row, now, { quiet: parked }),
             ]),
             ui.text(title, { size: 14, lineHeight: 20, weight: "medium", noWrap: true, truncate: true, w: "full", color: loud ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
             model && ui.text(model, { size: 12, color: "text-weak", noWrap: true, truncate: true, w: "full" }),
@@ -355,10 +358,9 @@ module.exports = plugin.defineWindow((ctx) => {
         return rowFrame(row, routed, { direction: "row", h: 34, px: 12, gap: 8, align: "center", label: `${title}, ${project.name}, ${when}` }, [
             tile(project),
             ui.text(title, { grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: "text-base", hoverGroupColor: "text-strong" }),
-            ui.box({ align: "center", justify: "end", shrink: false }, [
-                ui.text(when, { size: 12, color: "text-weak", noWrap: true, tabular: true, ...hideOnHover }),
-                ui.box({ revealOnHover: true }, [ui.button({ key: `act ${key}`, text: back, label: `${back}: ${title}`, size: "small", variant: "neutral", onPress: () => unpark(session) })]),
-            ]),
+            hovered === key
+                ? ui.button({ key: `act ${key}`, text: back, label: `${back}: ${title}`, size: "small", variant: "neutral", shrink: false, onPress: () => unpark(session) })
+                : ui.text(when, { size: 12, color: "text-weak", noWrap: true, tabular: true }),
         ]);
     }
 
