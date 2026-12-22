@@ -15,10 +15,9 @@ const T3_REPO = "https://github.com/pingdotgg/t3code"
 const T3_DOCS = `${T3_REPO}/blob/main/docs/user/thread-sidebar.md`
 
 const SHELVES = [
-  { name: "Attention", dot: "bg-warning", what: "Approvals, questions and failed runs.", leaves: "You answer, or settle the failure." },
-  { name: "Pinned", dot: "bg-foreground", what: "Sessions you want in view.", leaves: "You unpin, snooze or settle it." },
-  { name: "Inbox", dot: "bg-muted-foreground", what: "Finished runs you have not dealt with, by day.", leaves: "You settle it." },
-  { name: "Working", dot: "bg-info", what: "Everything that is running.", leaves: "The run ends or needs you." },
+  { name: "Pinned", dot: "bg-foreground", what: "Sessions you want in view, one line each, on top.", leaves: "You unpin, snooze or settle it." },
+  { name: "Inbox", dot: "bg-warning", what: "Everything you have not dealt with. Each row says what it needs: an approval, an answer, a look at a failure, or a read of what got done.", leaves: "You settle it." },
+  { name: "Working", dot: "bg-info", what: "Everything that is running, folded at the sidebar’s end.", leaves: "The run ends or needs you." },
   { name: "Snoozed", dot: "bg-muted-foreground/40", what: "Put away for 1 hour, 4 hours, until tomorrow at 9:00, or until it needs you.", leaves: "Time is up, it needs you, or you send a message." },
   { name: "Settled", dot: "bg-muted-foreground/40", what: "Sessions you have put away as done for now.", leaves: "You send another message." },
 ]
@@ -121,7 +120,8 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
         <h2 class={h2}>Sessions sort themselves.</h2>
         <p class="mt-4 max-w-xl text-muted-foreground text-pretty">
           A session changes shelves as it runs, asks and finishes. You decide when it is done:
-          one click settles it, a right-click snoozes or pins it.
+          point at a row to pin or settle it, right-click to snooze. Search and the project filter
+          sit at the top.
         </p>
         <dl class="mt-12">
           {SHELVES.map((s) => (
