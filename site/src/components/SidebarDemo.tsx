@@ -10,6 +10,7 @@ import {
   Inbox,
   ListFilter,
   LoaderCircle,
+  PanelLeft,
   Pause,
   Pin,
   Play,
@@ -163,20 +164,28 @@ export default function SidebarDemo({ className, still }: { className?: string; 
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card/80 text-[13px] shadow-2xl shadow-black/40 backdrop-blur", className)}>
       <div ref={box} role="group" aria-label="Demo of the Shelves sidebar" className="relative flex h-[34rem] flex-col bg-background/60">
-        <div className="flex h-10 shrink-0 items-center gap-0.5 pr-2.5 pl-[18px]">
-          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="flex h-10 shrink-0 items-center justify-end gap-0.5 px-2.5">
+          <Tool label="Filter and sort" on={menu || !!project} onClick={() => (touch(), setMenu(!menu))}><ListFilter /></Tool>
+          <Tool label="Add project"><FolderPlus /></Tool>
+          <Tool label="New session" strong><SquarePen /></Tool>
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          <Tool label="Toggle sidebar"><PanelLeft /></Tool>
+        </div>
+        <div className="mx-2.5 mb-0.5 flex h-[30px] shrink-0 items-center gap-2 rounded-lg px-2 hover:bg-muted/60">
+          <Search className="size-[15px] shrink-0 text-muted-foreground" aria-hidden />
           <input
             value={query}
             onChange={(e) => (touch(), setQuery(e.target.value))}
             onKeyDown={(e) => e.key === "Escape" && setQuery("")}
             placeholder="Search"
             aria-label="Search sessions"
-            className="ml-1.5 h-8 min-w-0 flex-1 bg-transparent px-1 text-sm font-medium outline-none placeholder:text-muted-foreground"
+            className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
           />
-          {needle && <Tool label="Clear search" onClick={() => setQuery("")}><X /></Tool>}
-          <Tool label="Filter and sort" on={menu || !!project} onClick={() => (touch(), setMenu(!menu))}><ListFilter /></Tool>
-          <Tool label="Add project"><FolderPlus /></Tool>
-          <Tool label="New session" strong><SquarePen /></Tool>
+          {needle && (
+            <button onClick={() => setQuery("")} aria-label="Clear search" title="Clear" className="-mr-1 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted">
+              <X className="size-3.5" />
+            </button>
+          )}
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2.5 pb-2 [scrollbar-width:none]">
@@ -235,7 +244,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
         )}
 
         {menu && (
-          <div role="group" aria-label="Filter and sort" className="absolute top-9 right-2 z-10 w-52 rounded-lg border bg-popover p-1 shadow-xl shadow-black/30">
+          <div role="group" aria-label="Filter and sort" className="absolute top-10 right-2 z-10 w-52 rounded-lg border bg-popover p-1 shadow-xl shadow-black/30">
             {[
               { label: "Recent", on: sort === "recent", pick: () => setSort("recent") },
               { label: "Needs you first", on: sort === "needs", pick: () => setSort("needs") },
@@ -344,7 +353,7 @@ function Toggle({ title, count, open, onClick }: { title: string; count: number;
 
 function Empty({ text }: { text: string }) {
   return (
-    <div className="flex min-h-32 flex-1 flex-col items-center justify-center gap-2.5 text-muted-foreground">
+    <div className="flex h-32 shrink-0 flex-col items-center justify-center gap-2 text-muted-foreground">
       <Inbox className="size-6 stroke-1" aria-hidden />
       {text}
     </div>

@@ -58,7 +58,7 @@ This needs the Sidebar layout too.
 ## Use it
 
 - On its first start the plugin settles every finished session. Only what runs or waits for you stays out.
-- The shelves replace the app’s own sidebar. At the top are Search, Filter and sort, Add project and New session.
+- The shelves replace the app’s own sidebar. Filter and sort, Add project and New session sit beside the sidebar toggle. Search heads the list.
 - Search filters every shelf as you type. `Escape` clears it. **Search all sessions** opens the app’s own search.
 - Filter and sort shows one project at a time, and can put what needs you first.
 - A row shows **Done** when a run ended since you last had the session open.
