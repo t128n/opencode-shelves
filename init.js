@@ -384,22 +384,39 @@ module.exports = plugin.defineWindow((ctx) => {
         );
     }
 
-    function drawHeader() {
-        const filtered = !!store.Get().project;
-        const bind = Commands.Keybind("tab.new") ?? Commands.Keybind("session.new");
-        return ui.row({ key: "shelves-header", w: "full", h: 40, gap: 2, align: "center", shrink: false }, [
-            ui.field({ key: "search", editor: query, variant: "filter", placeholder: "Search", label: "Search sessions", grow: 1, minW: 0, keys: ["Escape"] }),
-            ui.iconButton({
-                key: "filter", icon: "filter", label: "Filter and sort", help: "Filter and sort", menuTrigger: true, pressed: filtered, expanded: filterOpen,
-                color: filtered || filterOpen ? "icon-strong" : "icon-weak", onPress: openFilter,
-            }),
-            ui.iconButton({ key: "go project.add", icon: "folder-add", label: "Add project", help: "Add project", color: "icon-weak", onPress: () => Layout.OpenProject(Servers.Current() ?? "local") }),
-            ui.iconButton({ key: "go session.new", icon: "compose", label: "New session", help: bind ? `New session ${bind}` : "New session", color: "icon-strong", onPress: () => Commands.Run("session.new") }),
-        ]);
+    // The search field heads the list. Its icon lines up with the rows' project letters.
+    function drawSearch() {
+        const typed = query.Text().length > 0;
+        return ui.row({ key: "search row", w: "full", h: 30, px: 8, gap: 8, align: "center", radius: 8, shrink: false, hover: "surface-hover", mb: 2, onPress: () => query.Focus() }, [
+            ui.icon("search", { size: 15, color: "icon-weak" }),
+            ui.field({ key: "search", editor: query, variant: "bare", placeholder: "Search", label: "Search sessions", grow: 1, minW: 0, keys: ["Escape"] }),
+            typed && ui.iconButton({ key: "search clear", icon: "close", label: "Clear search", help: "Clear", size: "small", color: "icon-weak", onPress: () => query.SetText("") }),
+        ].filter(Boolean));
     }
 
+    // The buttons share the app's header row, beside its sidebar toggle.
+    ctx.AddSlot({
+        id: "navigation",
+        at: "sidebar.header",
+        render: () => {
+            changed.Version();
+            store.Version();
+            const state = store.Get();
+            const filtered = !!state.project;
+            const bind = Commands.Keybind("tab.new") ?? Commands.Keybind("session.new");
+            return ui.row({ key: "shelves-navigation", gap: 2, align: "center" }, [
+                ui.iconButton({
+                    key: "filter", icon: "filter", label: "Filter and sort", help: "Filter and sort", size: "small", menuTrigger: true, pressed: filtered, expanded: filterOpen,
+                    color: filtered || filterOpen ? "icon-strong" : "icon-weak", onPress: openFilter,
+                }),
+                !state.showNative && ui.iconButton({ key: "go project.add", icon: "folder-add", label: "Add project", help: "Add project", size: "small", color: "icon-weak", onPress: () => Layout.OpenProject(Servers.Current() ?? "local") }),
+                !state.showNative && ui.iconButton({ key: "go session.new", icon: "compose", label: "New session", help: bind ? `New session ${bind}` : "New session", size: "small", color: "icon-base", onPress: () => Commands.Run("session.new") }),
+            ].filter(Boolean));
+        },
+    });
+
     function drawEmpty(text, extra) {
-        return ui.col({ key: "empty", w: "full", grow: 1, minH: 120, gap: 10, align: "center", justify: "center" }, [
+        return ui.col({ key: "empty", w: "full", h: 120, shrink: false, gap: 8, align: "center", justify: "center" }, [
             ui.icon("inbox", { size: 24, color: "icon-weak" }),
             ui.text(text, { color: "text-weak" }),
             extra,
@@ -507,7 +524,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const [list, dock] = text ? [drawResults(state, sessions, routed, now, text), []] : drawShelves(state, sessions, routed, now, alone);
             const height = alone ? { h: Math.max(SHARED_HEIGHT / 2, windowHeight - HEADER_HEIGHT) } : { maxH: SHARED_HEIGHT };
             const shelf = ui.col({ key: "shelves", w: "full", ...height, shrink: false, role: "region", label: "Shelves" }, [
-                drawHeader(),
+                drawSearch(),
                 ui.col({ key: "list", w: "full", grow: 1, minH: 0, shrink: true, scrollY: true, gap: 1, pb: 8 }, list),
                 dock.length > 0 && ui.frame({ key: "dock", w: "full", shrink: false, gap: 1, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
             ].filter(Boolean));
