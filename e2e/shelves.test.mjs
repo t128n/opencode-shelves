@@ -37,6 +37,12 @@ const counts = async () => (await h.ui.nodes()).filter((node) => node.id.startsW
 const nativeParts = async () => (await h.ui.nodes()).filter((node) => node.place && node.id.startsWith("nav-"));
 const shot = (name) => shots && h.ui.screenshot(path.join(shots, `${name}.png`));
 
+/** A row's buttons show while the pointer is on it. */
+async function settle(name) {
+  await h.ui.hover("the row", row(name));
+  await h.ui.click("Settle", button(`Settle: ${name} session`));
+}
+
 async function command(title) {
   await h.ui.press("p", { shift: true, super: true });
   await sleep(400);
@@ -60,8 +66,8 @@ before(async () => {
 after(() => h?.stop());
 
 test("the first start settles every finished session and keeps the live ones", async () => {
-  await onShelf("permission", "attention");
-  assert.deepEqual(await counts(), ["attention 1", "inbox 0", "working 1", "settled 2"]);
+  await onShelf("permission", "inbox");
+  assert.deepEqual(await counts(), ["inbox 1", "working 1", "settled 2"]);
   await shot("0-first-start");
   for (const name of ["done", "question", "error"]) await session(name);
 });
@@ -73,35 +79,35 @@ test("only the shelves are left in the sidebar, down to its end, at any window s
   }
 });
 
-test("sorts live sessions by what they need, including failures", async () => {
-  await onShelf("error", "attention");
-  await onShelf("question", "attention");
+test("puts what needs you first in the inbox, failures included", async () => {
+  await onShelf("error", "inbox");
+  await onShelf("question", "inbox");
   await onShelf("done", "inbox");
-  const found = await shelves();
-  assert.deepEqual(new Set(found.attention), new Set(["error", "question", "permission"]));
-  assert.deepEqual(found.working, ["hang"]);
-  assert.deepEqual(found.inbox, ["done"]);
+  assert.deepEqual((await shelves()).working, ["hang"]);
+  await h.ui.click("Filter and sort", (node) => node.id === "filter");
+  await h.ui.click("Needs you first", button("Needs you first"));
+  await until("the done session last", async () => (await shelves()).inbox.at(-1) === "done");
+  assert.deepEqual(new Set((await shelves()).inbox.slice(0, 3)), new Set(["error", "question", "permission"]));
   await shot("1-shelves");
 });
 
 test("settles from the row, and the toast undoes it", async () => {
-  await h.ui.click("Settle", button("Settle: done session"));
+  await settle("done");
   await until("done to leave the inbox", async () => !(await shelves()).inbox.includes("done"));
-  assert.deepEqual((await shelves()).inbox, []);
   await shot("2-settled-toast");
   await h.ui.click("Undo", button("Undo"));
   await onShelf("done", "inbox");
 });
 
 test("undoes with the keyboard", async () => {
-  await h.ui.click("Settle", button("Settle: done session"));
+  await settle("done");
   await until("done to leave the inbox", async () => !(await shelves()).inbox.includes("done"));
   await h.ui.press("z", { super: true });
   await onShelf("done", "inbox");
 });
 
 test("opening a settled session leaves it settled", async () => {
-  await h.ui.click("Settle", button("Settle: done session"));
+  await settle("done");
   await h.ui.click("the Settled shelf", (node) => node.id === "shelf settled");
   await onShelf("done", "settled");
   await h.ui.click("the row", row("done"));
@@ -126,14 +132,14 @@ test("keeps state across a restart, and a message sent meanwhile brings a settle
 });
 
 test("a new message brings a settled session back while the app runs", async () => {
-  await h.ui.click("Settle", button("Settle: done session"));
+  await settle("done");
   await onShelf("done", "settled");
   await say("done", "again");
   await onShelf("done", "inbox");
 });
 
 test("a settled failure stays settled", async () => {
-  await h.ui.click("Settle", button("Settle: error session"));
+  await settle("error");
   await onShelf("error", "settled");
   await sleep(1500);
   await onShelf("error", "settled");
@@ -162,7 +168,7 @@ test("a snoozed session keeps working quietly and wakes when it needs you", asyn
   await sleep(1500);
   await onShelf("later", "snoozed");
   await say("later", "question");
-  await onShelf("later", "attention");
+  await onShelf("later", "inbox");
 });
 
 test("pins from the menu", async () => {
@@ -176,7 +182,7 @@ test("refuses to settle a session that waits for you", async () => {
   await sleep(800);
   await command("Shelves: Settle");
   await until("the refusal", async () => (await h.ui.nodes()).some((node) => node.label === "This session is still running"));
-  assert.ok((await shelves()).attention.includes("permission"));
+  assert.ok((await shelves()).inbox.includes("permission"));
 });
 
 test("answering an approval moves the session on", async () => {
@@ -195,10 +201,18 @@ test("the header buttons and drafts replace the app's own", async () => {
   await h.ui.type("half an idea");
   await h.ui.click("New session", newSession);
   await until("another draft", async () => (await drafts()) === before + 1);
-  await h.ui.click("Search", button("Search sessions"));
-  await until("the search", async () => (await h.ui.nodes()).some((node) => /switcher|search/.test(node.id) && !node.id.startsWith("go ") && !node.id.startsWith("js:")));
+});
+
+test("search filters every shelf in place, and Escape ends it", async () => {
+  await h.ui.click("Search", (node) => node.id === "search");
+  await h.ui.type("hang");
+  await until("only the match", async () => {
+    const found = (await h.ui.nodes()).filter((node) => node.id.startsWith("row "));
+    return found.length === 1 && row("hang")(found[0]);
+  });
   await shot("4-search");
   await h.ui.press("escape");
+  await onShelf("done", "inbox");
 });
 
 test("a command brings the app's own sidebar back", async () => {
@@ -210,22 +224,27 @@ test("a command brings the app's own sidebar back", async () => {
 });
 
 test("adds its actions to the app's session menu on Home", async () => {
-  await h.ui.click("Home", button("Home"));
+  await command("Shelves: Go to Home");
   const label = "error session";
   await h.ui.click("the Home row", (node) => node.label?.includes(label) && !/^(row|nav-row|act)/.test(node.id), "right");
   // It is settled, so the menu offers the way back.
   await h.ui.click("Move back to inbox", button("Move back to inbox"));
-  await onShelf("error", "attention");
+  await onShelf("error", "inbox");
 });
 
 test("many sessions scroll inside the sidebar", async () => {
   for (let i = 0; i < 40; i++) await h.api("POST", "/api/session", { title: `bulk ${i}`, location: { directory: h.project } });
-  await until("the bulk sessions", async () => /, (4\d),/.test((await h.ui.find((node) => node.id === "shelf inbox"))?.label ?? ""));
-  const ends = (await h.ui.nodes()).filter((node) => node.place && node.id.startsWith("row ")).map(({ place }) => place.y + place.height);
-  assert.ok(Math.max(...ends) > 860 && Math.max(...ends) <= 900, `rows end at ${Math.max(...ends)}`);
+  await until("the bulk sessions", async () => /, 4\d$/.test((await h.ui.find((node) => node.id === "shelf inbox"))?.label ?? ""));
+  const dock = await h.ui.find((node) => node.id === "dock");
+  const ends = (await h.ui.nodes()).filter((node) => node.place && node.id.startsWith("row ") && node.place.y < dock.place.y).map(({ place }) => place.y + place.height);
+  assert.ok(Math.max(...ends) > dock.place.y - 100, `rows end at ${Math.max(...ends)}, the dock starts at ${dock.place.y}`);
   await shot("5-many");
-  for (let i = 0; i < 40; i++) await h.ui.call("ui.mouse", { action: "scroll", x: 120, y: 500, direction: "down" });
-  await until("the very last row in full", () => h.ui.find((node) => row("old")(node) && node.place.height === 28));
+  const last = (await shelves()).inbox.at(-1);
+  for (let i = 0; i < 80; i++) await h.ui.call("ui.mouse", { action: "scroll", x: 120, y: 300, direction: "down" });
+  await until("the last inbox row in full, above the dock", async () => {
+    const node = await h.ui.find(row(last));
+    return node && node.place.y + node.place.height <= dock.place.y;
+  });
 });
 
 test("the app logged no plugin error", () => {

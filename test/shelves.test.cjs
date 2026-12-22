@@ -21,13 +21,13 @@ test("a snoozed approval stays quiet until it is answered and something new come
     assert.equal(shelf(state, waiting), "snoozed");
     state = shelves.reconcile(state, [make({ status: "busy" })], NOW);
     assert.equal(shelf(state, waiting), "snoozed");
-    assert.equal(after(state, waiting), "attention");
+    assert.equal(after(state, waiting), "inbox");
 });
 
 test("a run that ends in failure wakes a snoozed session, one that succeeds does not", () => {
     const state = shelves.snooze(empty, make({ status: "busy", run: undefined }), null, NOW);
     assert.equal(after(state, make({ status: "idle" })), "snoozed");
-    assert.equal(after(state, make({ status: "error" })), "attention");
+    assert.equal(after(state, make({ status: "error" })), "inbox");
 });
 
 test("an unknown record never decides anything", () => {
@@ -47,19 +47,6 @@ test("a pin survives a snooze and ends with settling", () => {
     assert.equal(after(shelves.snooze(pinned, make(), NOW, NOW), make()), "pinned");
     const settled = shelves.settle(pinned, make(), NOW);
     assert.equal(shelf(shelves.unpark(settled, make(), NOW), make()), "inbox");
-});
-
-test("a collapsed shelf reports its most urgent status", () => {
-    const rows = ["idle", "busy", "waiting-question"].map((status) => ({ session: { status } }));
-    assert.equal(shelves.mostUrgent(rows), "waiting-question");
-});
-
-test("days follow the calendar, not 24-hour spans", () => {
-    const midnight = new Date(2026, 5, 10).getTime();
-    assert.equal(shelves.dayOf(midnight, NOW), "Today");
-    assert.equal(shelves.dayOf(midnight - 1, NOW), "Yesterday");
-    assert.equal(shelves.dayOf(new Date(2026, 5, 3).getTime(), NOW), "Last 7 days");
-    assert.equal(shelves.dayOf(new Date(2026, 5, 3).getTime() - 1, NOW), "Older");
 });
 
 test("the first start settles what is finished, and nothing that runs later", () => {
@@ -88,8 +75,45 @@ test("moving back, pinning and snoozing work on sessions settled by the first st
     assert.equal(after(shelves.snooze(first, old, NOW + 1, NOW), old, NOW + 1), "inbox");
 });
 
-test("shelves keep their order, and the main ones stay when empty", () => {
-    const ids = (sessions) => shelves.arrange(empty, sessions).map((entry) => entry.id);
-    assert.deepEqual(ids([]), ["inbox", "working", "settled"]);
-    assert.deepEqual(ids([make({ status: "error", created: 1 })]), ["attention", "inbox", "working", "settled"]);
+test("shelves keep their order", () => {
+    assert.deepEqual(shelves.arrange(empty, []).map((entry) => entry.id), ["pinned", "inbox", "working", "snoozed", "settled"]);
+});
+
+const rowsOf = (state, sessions, shelf = "inbox") => shelves.arrange(state, sessions).find((entry) => entry.id === shelf).rows.map((row) => row.session.id);
+
+test("a run that ended since the session was last open shows as done, until it is opened", () => {
+    const ran = make({ ran: NOW });
+    assert.equal(shelves.signalOf(empty, ran), "done");
+    assert.equal(shelves.signalOf(empty, make({ ran: NOW, viewed: NOW + 1 })), null, "opened elsewhere");
+    const seen = shelves.markSeen(empty, ran, NOW + 1);
+    assert.equal(shelves.signalOf(seen, ran), null);
+    assert.equal(shelves.markSeen(seen, ran, NOW + 2), seen, "nothing new to record");
+    assert.equal(shelves.signalOf(seen, make({ ran: NOW + 5 })), "done");
+    assert.equal(shelves.signalOf({ ...empty, since: NOW }, ran), null, "ran before the first start");
+    assert.equal(shelves.signalOf(empty, make({ status: "waiting-permission" })), "approval");
+});
+
+test("needs you first puts waiting and failed sessions on top, then done ones", () => {
+    const sessions = [
+        make({ id: "new", ran: NOW, viewed: NOW, updated: NOW }),
+        make({ id: "done", ran: NOW - 1, updated: NOW - 1 }),
+        make({ id: "failed", status: "error", ran: NOW - 2, viewed: NOW, updated: NOW - 2 }),
+    ];
+    assert.deepEqual(rowsOf(empty, sessions), ["new", "done", "failed"]);
+    assert.deepEqual(rowsOf({ ...empty, sort: "needs" }, sessions), ["failed", "done", "new"]);
+});
+
+test("a project filter applies to every shelf, and search finds every word on any shelf", () => {
+    const web = make({ id: "w", title: "Fix login", directory: "/src/web/", projectId: "p-web", ran: NOW });
+    const api = make({ id: "a", title: "Fix upload", directory: "/src/api", ran: NOW });
+    const settled = shelves.settle(empty, api, NOW);
+    assert.deepEqual(shelves.projectOf(web), { id: "p-web", name: "web" });
+    assert.deepEqual(shelves.projectOf(api), { id: "/src/api", name: "api" });
+    assert.deepEqual(shelves.projects([web, api, web]).map((project) => project.name), ["api", "web"]);
+    assert.deepEqual(rowsOf({ ...settled, project: "p-web" }, [web, api]), ["w"]);
+    assert.deepEqual(rowsOf({ ...settled, project: "p-web" }, [web, api], "settled"), []);
+    const found = (state, text) => shelves.search(state, [web, api], text).map((row) => row.session.id);
+    assert.deepEqual(found(settled, "fix"), ["w", "a"]);
+    assert.deepEqual(found(settled, "API fix"), ["a"]);
+    assert.deepEqual(found({ ...settled, project: "p-web" }, "fix"), ["w"]);
 });

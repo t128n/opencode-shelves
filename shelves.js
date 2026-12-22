@@ -1,30 +1,31 @@
 // Shelf rules. Pure: no host access, so they can be tested without the app.
 //
-// State is `{ since, entries: { "<server> <sessionId>": Entry }, closed: { "<shelf>": boolean }, showNative }`.
+// State is `{ since, entries: { "<server> <sessionId>": Entry }, closed: { "<shelf>": boolean }, seen: { "<key>": time },
+// sort, project, showNative }`.
 // Sessions that last did something before `since`, the plugin's first start, count as settled without
 // an Entry each. An Entry holds `pinned` (when it was pinned), `kept` (came back or was at work,
 // so `since` no longer applies) and at most one park, `settled` or `snoozed`:
 //   { at, until, status, run }
 // `until` is when a snooze ends (null: only when the session needs you). `status` and `run` are
 // what the session looked like when parked, so only something new brings it back.
+// `seen` is when the user last had a session open, so a run that ended after it shows as Done.
+// `sort` orders the inbox ("recent" or "needs"); `project` limits every shelf to one project ("" for all).
 
 const HOUR = 3_600_000;
 
 const SHELVES = [
-    { id: "attention", title: "Attention" },
     { id: "pinned", title: "Pinned" },
-    { id: "inbox", title: "Inbox", always: true },
-    { id: "working", title: "Working", always: true },
+    { id: "inbox", title: "Inbox" },
+    { id: "working", title: "Working" },
     { id: "snoozed", title: "Snoozed" },
-    { id: "settled", title: "Settled", always: true },
+    { id: "settled", title: "Settled" },
 ];
 const CLOSED_BY_DEFAULT = { snoozed: true, settled: true };
-// Most urgent first.
-const URGENCY = ["waiting-permission", "waiting-question", "error", "busy", "idle"];
 const NEEDS_YOU = new Set(["waiting-permission", "waiting-question", "error"]);
 const RESTING = new Set(["idle", "error"]);
+const SIGNAL = { "waiting-permission": "approval", "waiting-question": "question", error: "failed", busy: "working" };
 
-const emptyState = () => ({ since: 0, entries: {}, closed: {}, showNative: false });
+const emptyState = () => ({ since: 0, entries: {}, closed: {}, seen: {}, sort: "recent", project: "", showNative: false });
 const keyOf = (session) => `${session.serverId} ${session.id}`;
 const isClosed = (state, shelf) => state.closed[shelf] ?? CLOSED_BY_DEFAULT[shelf] ?? false;
 
@@ -44,7 +45,38 @@ function shelfOf(state, session) {
     if (entry.pinned) return "pinned";
     if (session.status === "busy") return "working";
     if (RESTING.has(session.status) && !entry.kept && isOld(state, session)) return "settled";
-    return NEEDS_YOU.has(session.status) ? "attention" : "inbox";
+    return "inbox";
+}
+
+/** What a row says about its session: "approval", "question", "failed", "working", "done" or null. */
+function signalOf(state, session) {
+    if (SIGNAL[session.status]) return SIGNAL[session.status];
+    const seen = Math.max(state.since, session.viewed ?? 0, state.seen[keyOf(session)] ?? 0);
+    return session.status === "idle" && session.ran > seen ? "done" : null;
+}
+
+/** Records that the user has the session open. Returns `state` itself when nothing is new. */
+function markSeen(state, session, now) {
+    const key = keyOf(session);
+    if ((session.ran ?? 0) <= (state.seen[key] ?? 0)) return state;
+    return { ...state, seen: { ...state.seen, [key]: now } };
+}
+
+/** The folder a session works in, as a project: `{ id, name }`. */
+function projectOf(session) {
+    const directory = (session.directory ?? "").replace(/[\\/]+$/, "");
+    const name = directory.split(/[\\/]/).pop();
+    return { id: session.projectId ?? directory, name: name || "No project" };
+}
+
+/** Every project the sessions belong to, by name. */
+function projects(sessions) {
+    const found = new Map();
+    for (const session of sessions) {
+        const project = projectOf(session);
+        if (!found.has(project.id)) found.set(project.id, project);
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Whether something new happened since `park`, so the session returns to its shelf. */
@@ -114,18 +146,26 @@ function togglePin(state, session, now) {
     return withEntry(state, keyOf(session), pinned ? { kept: now } : { pinned: now });
 }
 
-/** The shelves to show, in display order. */
+const rowOf = (state, session) => {
+    const key = keyOf(session);
+    return { key, shelf: shelfOf(state, session), session, entry: state.entries[key] ?? {}, signal: signalOf(state, session), project: projectOf(session) };
+};
+const newest = (a, b) => activity(b.session) - activity(a.session);
+// "Needs you first": waiting or failed, then done, then the rest.
+const RANK = { approval: 0, question: 0, failed: 0, done: 1 };
+const rank = (row) => RANK[row.signal] ?? 2;
+
+/** Every shelf in display order, with its rows, limited to `state.project`. */
 function arrange(state, sessions) {
     const rows = new Map(SHELVES.map((shelf) => [shelf.id, []]));
     for (const session of sessions) {
-        const key = keyOf(session);
-        const shelf = shelfOf(state, session);
-        rows.get(shelf).push({ key, shelf, session, entry: state.entries[key] ?? {} });
+        const row = rowOf(state, session);
+        if (!state.project || row.project.id === state.project) rows.get(row.shelf).push(row);
     }
-    const newest = (a, b) => activity(b.session) - activity(a.session);
     const settledAt = (row) => row.entry.settled?.at ?? activity(row.session);
     const order = {
         pinned: (a, b) => a.entry.pinned - b.entry.pinned,
+        inbox: state.sort === "needs" ? (a, b) => rank(a) - rank(b) || newest(a, b) : newest,
         snoozed: (a, b) => (a.entry.snoozed.until ?? Infinity) - (b.entry.snoozed.until ?? Infinity) || newest(a, b),
         settled: (a, b) => settledAt(b) - settledAt(a),
     };
@@ -133,24 +173,25 @@ function arrange(state, sessions) {
         ...shelf,
         closed: isClosed(state, shelf.id),
         rows: rows.get(shelf.id).sort(order[shelf.id] ?? newest),
-    })).filter((shelf) => shelf.always || shelf.rows.length);
+    }));
 }
 
-const mostUrgent = (rows) => URGENCY.find((status) => rows.some((row) => row.session.status === status)) ?? "idle";
+/** Sessions on any shelf whose title or project holds every word of `query`, newest first. */
+function search(state, sessions, query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return sessions
+        .map((session) => rowOf(state, session))
+        .filter((row) => !state.project || row.project.id === state.project)
+        .filter((row) => {
+            const text = `${row.session.title ?? ""} ${row.project.name}`.toLowerCase();
+            return words.every((word) => text.includes(word));
+        })
+        .sort(newest);
+}
 
 function nextDue(state) {
     const due = Object.values(state.entries).map((entry) => entry.snoozed?.until).filter(Boolean);
     return due.length ? Math.min(...due) : null;
-}
-
-function dayOf(time, now) {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    if (time >= start.getTime()) return "Today";
-    start.setDate(start.getDate() - 1);
-    if (time >= start.getTime()) return "Yesterday";
-    start.setDate(start.getDate() - 6);
-    return time >= start.getTime() ? "Last 7 days" : "Older";
 }
 
 function tomorrowMorning(now) {
@@ -169,6 +210,6 @@ function span(ms) {
 }
 
 module.exports = {
-    HOUR, NEEDS_YOU, activity, arrange, canSettle, dayOf, emptyState, isClosed, keyOf, mostUrgent, needsRecord, nextDue,
-    reconcile, settle, shelfOf, snooze, span, togglePin, tomorrowMorning, unpark, withEntry,
+    HOUR, activity, arrange, canSettle, emptyState, isClosed, keyOf, markSeen, needsRecord, nextDue, projectOf, projects,
+    reconcile, search, settle, shelfOf, signalOf, snooze, span, togglePin, tomorrowMorning, unpark, withEntry,
 };

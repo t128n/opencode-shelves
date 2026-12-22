@@ -1,8 +1,19 @@
 # Shelves
 
-An OpenCode Desktop plugin that turns the sidebar’s session list into an inbox:
-**Attention** (approvals, questions, failures), **Pinned**, **Inbox** (by day), **Working**,
-**Snoozed** and **Settled**. Attention, Pinned and Snoozed only show when they hold something.
+An OpenCode Desktop plugin that turns the sidebar’s session list into an inbox. **Pinned** sessions sit on top,
+then the **Inbox**, where each row says what it needs: an approval, an answer, a look at a failure, or just a read
+of what got done. **Working**, **Snoozed** and **Settled** fold away at the sidebar’s end.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/inbox.png" width="240" alt="Pinned session on top, then inbox rows marked Needs approval, Question and Failed, with Working and Settled folded at the end"></td>
+    <td><img src="docs/screenshots/filter.png" width="240" alt="The Filter and sort menu: Recent, Needs you first, and one entry per project"></td>
+    <td><img src="docs/screenshots/settled.png" width="240" alt="The Settled shelf open at the sidebar’s end"></td>
+    <td><img src="docs/screenshots/light.png" width="240" alt="The same sidebar in the light theme"></td>
+  </tr>
+</table>
+
+The previews come from the site’s demo, which draws the plugin’s layout with made-up sessions.
 
 Shelves needs OpenCode Desktop 2.6.6 or later. It uses version 1.22 of OpenCode’s plugin API, which is experimental.
 
@@ -47,8 +58,12 @@ This needs the Sidebar layout too.
 ## Use it
 
 - On its first start the plugin settles every finished session. Only what runs or waits for you stays out.
-- The shelves replace the app’s own sidebar. New session, Search and Home are the icons at the top.
-- The check on a row settles it. Right-click a row to pin or snooze.
+- The shelves replace the app’s own sidebar. At the top are Search, Filter and sort, Add project and New session.
+- Search filters every shelf as you type. `Escape` clears it. **Search all sessions** opens the app’s own search.
+- Filter and sort shows one project at a time, and can put what needs you first.
+- A row shows **Done** when a run ended since you last had the session open.
+- Point at a row for its pin and its check, which settles it. Right-click a row to snooze.
+- **Shelves: Go to Home** in the command palette opens Home.
 - For 5 seconds, `Cmd+Z` (`Ctrl+Z` on Windows and Linux) or the toast’s **Undo** button undoes the last action.
 - Settled sessions return on a new message. Snoozed ones return when due, when they need you, or on a new message.
 - The command **Shelves: Show or hide the built-in sidebar** brings the app’s own sidebar back below the shelves.
