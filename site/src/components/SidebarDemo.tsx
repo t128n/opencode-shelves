@@ -163,7 +163,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card/80 text-[13px] shadow-2xl shadow-black/40 backdrop-blur", className)}>
       <div ref={box} role="group" aria-label="Demo of the Shelves sidebar" className="relative flex h-[34rem] flex-col bg-background/60">
-        <div className="flex h-12 shrink-0 items-center gap-0.5 pr-2 pl-4">
+        <div className="flex h-10 shrink-0 items-center gap-0.5 pr-2.5 pl-[18px]">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
             value={query}
@@ -179,7 +179,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
           <Tool label="New session" strong><SquarePen /></Tool>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pt-0.5 pb-2 [scrollbar-width:none]">
+        <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2.5 pb-2 [scrollbar-width:none]">
           {needle ? (
             found.length ? found.map(card) : <Empty text="No matches" />
           ) : (
@@ -190,7 +190,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
                     onClick={() => put(s, undefined, "Session unpinned")}
                     aria-label={`Unpin: ${s.title}`}
                     title="Unpin"
-                    className="relative -mx-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+                    className="relative -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted"
                   >
                     <Pin className="size-3.5 fill-current" />
                   </button>
@@ -198,7 +198,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
                   <span className="text-xs text-muted-foreground">{s.age}</span>
                 </Row>
               ))}
-              {pinned.length > 0 && inbox.length > 0 && <div className="mx-3 my-1.5 h-px shrink-0 bg-border" />}
+              {pinned.length > 0 && inbox.length > 0 && <div className="mx-2 my-1 h-px shrink-0 bg-border" />}
               {inbox.map(card)}
               {!inbox.length && <Empty text={project ? "Nothing here in this project" : "Inbox clear"} />}
             </>
@@ -206,7 +206,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
         </div>
 
         {!needle && (
-          <div className="shrink-0 border-t px-1.5 pt-1 pb-2">
+          <div className="flex shrink-0 flex-col gap-px border-t px-2.5 pt-1 pb-2">
             {working.length > 0 && (
               <>
                 <Toggle title="Working" count={working.length} open={open.working} onClick={() => (touch(), setOpen({ ...open, working: !open.working }))} />
@@ -235,7 +235,7 @@ export default function SidebarDemo({ className, still }: { className?: string; 
         )}
 
         {menu && (
-          <div role="group" aria-label="Filter and sort" className="absolute top-11 right-2 z-10 w-52 rounded-lg border bg-popover p-1 shadow-xl shadow-black/30">
+          <div role="group" aria-label="Filter and sort" className="absolute top-9 right-2 z-10 w-52 rounded-lg border bg-popover p-1 shadow-xl shadow-black/30">
             {[
               { label: "Recent", on: sort === "recent", pick: () => setSort("recent") },
               { label: "Needs you first", on: sort === "needs", pick: () => setSort("needs") },
@@ -281,7 +281,7 @@ function Card({ session: s, selected, onOpen, onPin, onSettle }: { session: Sess
   const Icon = look?.icon
   const actions = shelfOf(s) === "inbox"
   return (
-    <div data-glide={s.id} className={cn("group relative flex shrink-0 flex-col gap-[3px] rounded-lg px-3 py-2.5", selected ? "bg-muted" : "hover:bg-muted/60")}>
+    <div data-glide={s.id} className={cn("group relative flex shrink-0 flex-col gap-px rounded-lg px-2 py-1.5", selected ? "bg-muted" : "hover:bg-muted/60")}>
       <button onClick={onOpen} aria-label={`${s.title}, ${s.project}, ${look?.label ?? s.age}`} className="absolute inset-0 rounded-lg" />
       <div className="flex h-[18px] items-center gap-2 text-xs text-muted-foreground">
         <Tile project={s.project} />
@@ -297,13 +297,13 @@ function Card({ session: s, selected, onOpen, onPin, onSettle }: { session: Sess
           )}
         </span>
         {actions && (
-          <span className="relative -my-1 -mr-1 hidden gap-0.5 group-hover:flex">
+          <span className="relative -my-1 -mr-0.5 hidden gap-0.5 group-hover:flex">
             <Act label={`Pin: ${s.title}`} onClick={onPin}><Pin /></Act>
             {canSettle(s) && <Act label={`Settle: ${s.title}`} onClick={onSettle} strong><Check /></Act>}
           </span>
         )}
       </div>
-      <div className={cn("truncate text-sm leading-5 font-medium", look || selected ? "text-foreground" : "text-foreground/80")}>{s.title}</div>
+      <div className={cn("truncate text-sm leading-[18px] font-medium", look || selected ? "text-foreground" : "text-foreground/80")}>{s.title}</div>
       <div className="truncate text-xs text-muted-foreground">{s.model}</div>
     </div>
   )
@@ -311,7 +311,7 @@ function Card({ session: s, selected, onOpen, onPin, onSettle }: { session: Sess
 
 function Row({ glide, selected, onOpen, children }: { glide: string; selected: boolean; onOpen: () => void; children: React.ReactNode }) {
   return (
-    <div data-glide={glide} className={cn("group relative flex h-[34px] shrink-0 items-center gap-2 rounded-lg px-3", selected ? "bg-muted" : "hover:bg-muted/60")}>
+    <div data-glide={glide} className={cn("group relative flex h-[30px] shrink-0 items-center gap-2 rounded-lg px-2", selected ? "bg-muted" : "hover:bg-muted/60")}>
       <button onClick={onOpen} aria-label="Open" className="absolute inset-0 rounded-lg" />
       {children}
     </div>
@@ -333,7 +333,7 @@ function Toggle({ title, count, open, onClick }: { title: string; count: number;
       data-glide={`shelf ${title}`}
       aria-expanded={open}
       onClick={onClick}
-      className="flex h-[34px] w-full items-center gap-2 rounded-lg px-3 font-medium text-muted-foreground hover:bg-muted/60"
+      className="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 font-medium text-muted-foreground hover:bg-muted/60"
     >
       <span className="flex-1 text-left">{title}</span>
       <span className="tabular-nums">{count}</span>
