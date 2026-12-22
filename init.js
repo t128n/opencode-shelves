@@ -15,27 +15,39 @@ const TALLER_THAN_ANY_WINDOW = 10_000;
 const HEADER_HEIGHT = 60;
 // Beside the app's own list the shelves leave it room.
 const SHARED_HEIGHT = 440;
+// The settled list scrolls on its own above the sidebar's end.
+const SETTLED_HEIGHT = 272;
 const SETTLED_PAGE = 50;
 const MAX_PAGES = 10;
 
-const STATUS = {
-    "waiting-permission": { label: "Approval", color: "status-warning" },
-    "waiting-question": { label: "Question", color: "status-warning" },
-    error: { label: "Failed", color: "status-danger" },
-    busy: { label: "Working", color: "status-info" },
+const SIGNALS = {
+    approval: { label: "Needs approval", icon: "status-approval", color: "status-warning" },
+    question: { label: "Question", icon: "status-question", color: "status-warning" },
+    failed: { label: "Failed", icon: "status-failed", color: "status-danger" },
+    done: { label: "Done", icon: "status-done", color: "status-success" },
+    working: { label: "Working", icon: "status-working", color: "text-weak" },
 };
+const AVATARS = ["avatar-orange", "avatar-yellow", "avatar-cyan", "avatar-green", "avatar-red", "avatar-pink", "avatar-blue", "avatar-purple"];
+// Hides a row's status while the pointer is on the row, so its buttons take the place.
+const HIDDEN = ui.hex("#00000000");
+
+const avatarOf = (name) => AVATARS[[...name].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % AVATARS.length];
 
 module.exports = plugin.defineWindow((ctx) => {
     const Commands = ctx.GetService("Commands");
+    const Layout = ctx.GetService("Layout");
     const Menu = ctx.GetService("Menu");
+    const Models = ctx.GetService("Models");
     const Server = ctx.GetService("Server");
+    const Servers = ctx.GetService("Servers");
     const Sessions = ctx.GetService("Sessions");
     const Tabs = ctx.GetService("Tabs");
     const Toast = ctx.GetService("Toast");
 
     const store = ctx.GetService("Store").Value("state", shelves.emptyState());
     const changed = ctx.CreateSignal();
-    if (!store.Get().since) store.Set({ ...shelves.emptyState(), ...store.Get(), since: Date.now() });
+    // Fills in what states saved by earlier versions lack.
+    store.Set({ ...shelves.emptyState(), ...store.Get(), since: store.Get().since || Date.now() });
 
     // ----- sessions -----
 
@@ -49,11 +61,15 @@ module.exports = plugin.defineWindow((ctx) => {
         return Sessions.List({ server: "*" })
             .filter((session) => !session.parentId)
             .map((session) => {
-                const { id, serverId, title, updated, created } = session;
+                const { id, serverId, title, updated, created, directory, projectId, providerId, modelId } = session;
                 const record = records.get(shelves.keyOf(session));
                 const live = session.status ?? (session.busy ? "busy" : "idle");
                 const status = live === "idle" && record?.outcome === "failed" ? "error" : live;
-                return { id, serverId, title, updated, created, status, run: record?.time.busy, ran: record && lastRun(record), known: !!record || !shelves.canSettle({ status }) };
+                return {
+                    id, serverId, title, updated, created, directory, projectId, providerId, modelId, status,
+                    run: record?.time.busy, ran: record && lastRun(record), viewed: record?.time.viewed,
+                    known: !!record || !shelves.canSettle({ status }),
+                };
             });
     }
 
@@ -107,6 +123,7 @@ module.exports = plugin.defineWindow((ctx) => {
     let timer = null;
 
     const isMissing = (session) => !session.known && shelves.needsRecord(store.Get(), session);
+    const isRouted = (session, routed) => routed?.id === session.id && routed.serverId === session.serverId;
 
     /** Catches up with the host: fetches missing records, wakes what is due, redraws. */
     function sync() {
@@ -121,7 +138,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 records.delete(shelves.keyOf(session));
             } else if (isMissing(session)) loadSession(session);
         }
-        store.Set(shelves.reconcile(store.Get(), sessions, now));
+        let state = shelves.reconcile(store.Get(), sessions, now);
+        const open = sessions.find((session) => isRouted(session, Sessions.Routed()));
+        if (open) state = shelves.markSeen(state, open, now);
+        store.Set(state);
         changed.Fire();
 
         clearTimeout(timer);
@@ -200,90 +220,249 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // ----- drawing -----
 
-    function drawRow(row, routed, now) {
-        const { key, session, entry } = row;
-        const status = STATUS[session.status];
-        const parked = PARKED.has(row.shelf);
-        let detail = status?.label ?? shelves.span(now - shelves.activity(session));
-        if (entry.snoozed) detail = entry.snoozed.until ? `in ${shelves.span(entry.snoozed.until - now)}` : "until needed";
-        const title = session.title || "Untitled session";
-        const action = parked
-            ? { icon: "arrow-up", label: `Move back: ${title}`, run: () => unpark(session) }
-            : shelves.canSettle(session) && { icon: "check", label: `Settle: ${title}`, run: () => settle(session) };
+    // The search field's text, and whether the filter menu shows.
+    const query = ctx.CreateEditor("");
+    let filterOpen = false;
+    let settledRows = SETTLED_PAGE;
+
+    function setView(patch) {
+        store.Set({ ...store.Get(), ...patch });
+        changed.Fire();
+    }
+
+    async function openFilter() {
+        const state = store.Get();
+        filterOpen = true;
+        changed.Fire();
+        const picked = await Menu.OpenAsync({
+            anchorKey: "filter",
+            side: "bottom",
+            align: "end",
+            width: 212,
+            label: "Filter and sort",
+            items: [
+                { id: "sort recent", title: "Recent", checked: state.sort !== "needs" },
+                { id: "sort needs", title: "Needs you first", checked: state.sort === "needs" },
+                { kind: "separator" },
+                { id: "project ", title: "All projects", checked: !state.project },
+                ...shelves.projects(readSessions()).map(({ id, name }) => ({ id: `project ${id}`, title: name, checked: state.project === id })),
+            ],
+        });
+        filterOpen = false;
+        if (picked?.startsWith("sort ")) setView({ sort: picked.slice(5) });
+        else if (picked?.startsWith("project ")) setView({ project: picked.slice(8) });
+        else changed.Fire();
+    }
+
+    const open = (session) => Tabs.Open({ server: session.serverId, sessionId: session.id });
+    const titleOf = (session) => session.title || "Untitled session";
+
+    function modelOf(session) {
+        if (!session.modelId) return "";
+        try {
+            return Models.Get(session.providerId, session.modelId)?.modelName ?? session.modelId;
+        } catch {
+            return session.modelId;
+        }
+    }
+
+    function tile(project) {
+        const letter = project.name === "No project" ? "–" : [...project.name][0].toUpperCase();
+        return ui.box({ w: 16, h: 16, radius: 4, center: true, shrink: false, fill: avatarOf(project.name) }, [
+            ui.text(letter, { size: 10, weight: "semibold", color: "avatar-text" }),
+        ]);
+    }
+
+    // A small button on a row. Shown only while the pointer or keyboard is on the row, in place of
+    // what `hideOnHover` marks.
+    function rowButton(key, icon, label, run, strong) {
+        return ui.box(
+            {
+                key, w: 26, h: 22, my: -2, radius: 6, center: true, role: "button", focusable: true, label, help: label.split(":")[0],
+                ...(strong ? { fill: "surface-press", hover: "surface-4" } : { hover: "surface-press" }), onPress: run,
+            },
+            [ui.icon(icon, { size: 15, color: strong ? "icon-strong" : "icon-base" })],
+        );
+    }
+    const hideOnHover = { hoverGroupColor: HIDDEN };
+
+    // Status, or else how long ago, at a row's end.
+    function aside(row, now, { quiet } = {}) {
+        const signal = !quiet && SIGNALS[row.signal];
+        if (!signal) return ui.text(shelves.span(now - shelves.activity(row.session)), { size: 12, color: "text-weak", tabular: true, noWrap: true, ...hideOnHover });
+        return ui.row({ gap: 5, align: "center", shrink: false }, [
+            ui.icon(signal.icon, { size: 14, color: signal.color, ...hideOnHover }),
+            ui.text(signal.label, { size: 12, weight: "medium", color: signal.color, noWrap: true, ...hideOnHover }),
+        ]);
+    }
+
+    function rowFrame(row, routed, props, children) {
+        const { key, session } = row;
         return ui.frame(
             {
-                key: `row ${key}`, direction: "row", w: "full", h: 28, px: 6, gap: 8, align: "center", radius: 6, shrink: false,
-                role: "button", focusable: true, label: `${title}, ${detail}`, hover: "surface-hover", hoverGroup: true,
-                selected: routed?.id === session.id && routed.serverId === session.serverId,
-                onPress: () => Tabs.Open({ server: session.serverId, sessionId: session.id }),
-                onContextMenu: (event) => openMenu(row, event),
+                key: `row ${key}`, w: "full", radius: 8, shrink: false, role: "button", focusable: true, hover: "surface-hover", hoverGroup: true,
+                selected: isRouted(session, routed), onPress: () => open(session), onContextMenu: (event) => openMenu(row, event),
+                ...props,
             },
-            [
-                ui.box({ w: 6, h: 6, radius: 3, fill: status?.color ?? "surface-4" }),
-                ui.text(title, { grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: parked ? "text-weak" : "text-base" }),
-                ui.text(detail, { size: 11, noWrap: true, color: status && !parked ? status.color : "text-weaker" }),
-                action && ui.iconButton({ key: `act ${key}`, icon: action.icon, label: action.label, help: action.label.split(":")[0], size: "small", color: "icon-weak", onPress: action.run }),
-            ].filter(Boolean),
+            children,
         );
+    }
+
+    /** A session in the inbox, Working or the search's results: project and status, title, model. */
+    function drawCard(row, routed, now) {
+        const { key, session, project } = row;
+        const title = titleOf(session);
+        const signal = SIGNALS[row.signal];
+        const parked = PARKED.has(row.shelf);
+        const loud = !parked && (signal || isRouted(session, routed));
+        const buttons = row.shelf === "inbox" || row.shelf === "pinned" ? [
+            rowButton(`pin ${key}`, row.entry.pinned ? "pin-filled" : "pin", `${row.entry.pinned ? "Unpin" : "Pin"}: ${title}`, () => togglePin(session)),
+            row.shelf === "inbox" && shelves.canSettle(session) && rowButton(`act ${key}`, "settle", `Settle: ${title}`, () => settle(session), true),
+        ].filter(Boolean) : [];
+        const model = modelOf(session);
+        return rowFrame(row, routed, { direction: "col", px: 12, py: 10, gap: 3, label: `${title}, ${project.name}, ${signal?.label ?? shelves.span(now - shelves.activity(session))}` }, [
+            ui.row({ w: "full", h: 18, gap: 8, align: "center" }, [
+                tile(project),
+                ui.text(project.name, { size: 12, color: "text-weak", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true }),
+                ui.box({ align: "center", justify: "end", shrink: false }, [
+                    aside(row, now, { quiet: parked }),
+                    buttons.length > 0 && ui.row({ gap: 2, mr: -5, revealOnHover: true }, buttons),
+                ].filter(Boolean)),
+            ]),
+            ui.text(title, { size: 14, lineHeight: 20, weight: "medium", noWrap: true, truncate: true, w: "full", color: loud ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
+            model && ui.text(model, { size: 12, color: "text-weak", noWrap: true, truncate: true, w: "full" }),
+        ].filter(Boolean));
+    }
+
+    /** A pinned session: one line, its pin first. */
+    function drawPinned(row, routed, now) {
+        const { key, session } = row;
+        const title = titleOf(session);
+        return rowFrame(row, routed, { direction: "row", h: 34, pl: 8, pr: 12, gap: 8, align: "center", label: `${title}, pinned` }, [
+            ui.iconButton({ key: `pin ${key}`, icon: "pin-filled", label: `Unpin: ${title}`, help: "Unpin", size: "small", color: "icon-weak", onPress: () => togglePin(session) }),
+            ui.text(title, { size: 14, weight: "medium", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: isRouted(session, routed) ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
+            aside(row, now),
+        ]);
+    }
+
+    /** A settled or snoozed session: one line, with the way back to the inbox under the pointer. */
+    function drawParked(row, routed, now) {
+        const { key, session, entry, project } = row;
+        const title = titleOf(session);
+        const back = entry.snoozed ? "Wake now" : "Move to inbox";
+        let when = shelves.span(now - shelves.activity(session));
+        if (entry.snoozed) when = entry.snoozed.until ? `in ${shelves.span(entry.snoozed.until - now)}` : "until needed";
+        return rowFrame(row, routed, { direction: "row", h: 34, px: 12, gap: 8, align: "center", label: `${title}, ${project.name}, ${when}` }, [
+            tile(project),
+            ui.text(title, { grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: "text-base", hoverGroupColor: "text-strong" }),
+            ui.box({ align: "center", justify: "end", shrink: false }, [
+                ui.text(when, { size: 12, color: "text-weak", noWrap: true, tabular: true, ...hideOnHover }),
+                ui.box({ revealOnHover: true }, [ui.button({ key: `act ${key}`, text: back, label: `${back}: ${title}`, size: "small", variant: "neutral", onPress: () => unpark(session) })]),
+            ]),
+        ]);
     }
 
     // Unsent drafts live only in the app's own list, so the shelves show them too.
     function drawDraft(tab) {
         return ui.row(
-            { key: `draft ${tab.id}`, w: "full", h: 28, px: 6, gap: 8, align: "center", radius: 6, shrink: false, role: "button", focusable: true, label: "Draft", hover: "surface-hover", selected: tab.active, onPress: () => Tabs.Focus(tab.id) },
-            [ui.icon("edit", { size: 12, color: "icon-weak" }), ui.text("New session", { grow: 1, color: "text-base" })],
+            { key: `draft ${tab.id}`, w: "full", h: 34, px: 12, gap: 8, align: "center", radius: 8, shrink: false, role: "button", focusable: true, label: "Draft", hover: "surface-hover", selected: tab.active, onPress: () => Tabs.Focus(tab.id) },
+            [ui.icon("compose", { size: 14, color: "icon-weak" }), ui.text("New session", { size: 14, weight: "medium", grow: 1, color: "text-base" })],
         );
     }
 
-    let settledRows = SETTLED_PAGE;
+    function drawHeader() {
+        const filtered = !!store.Get().project;
+        const bind = Commands.Keybind("tab.new") ?? Commands.Keybind("session.new");
+        return ui.row({ key: "shelves-header", w: "full", h: 48, pl: 10, pr: 6, gap: 2, align: "center", shrink: false }, [
+            ui.field({ key: "search", editor: query, variant: "filter", placeholder: "Search", label: "Search sessions", grow: 1, minW: 0, keys: ["Escape"] }),
+            ui.iconButton({
+                key: "filter", icon: "filter", label: "Filter and sort", help: "Filter and sort", menuTrigger: true, pressed: filtered, expanded: filterOpen,
+                color: filtered || filterOpen ? "icon-strong" : "icon-weak", onPress: openFilter,
+            }),
+            ui.iconButton({ key: "go project.add", icon: "folder-add", label: "Add project", help: "Add project", color: "icon-weak", onPress: () => Layout.OpenProject(Servers.Current() ?? "local") }),
+            ui.iconButton({ key: "go session.new", icon: "compose", label: "New session", help: bind ? `New session ${bind}` : "New session", color: "icon-strong", onPress: () => Commands.Run("session.new") }),
+        ]);
+    }
 
-    function drawShelf(shelf, routed, now) {
-        // Put away means quiet: no signal from there.
-        const urgent = !PARKED.has(shelf.id) && STATUS[shelves.mostUrgent(shelf.rows)];
-        const header = ui.row(
+    function drawEmpty(text, extra) {
+        return ui.col({ key: "empty", w: "full", grow: 1, minH: 120, gap: 10, align: "center", justify: "center" }, [
+            ui.icon("inbox", { size: 24, color: "icon-weak" }),
+            ui.text(text, { color: "text-weak" }),
+            extra,
+        ].filter(Boolean));
+    }
+
+    // A disclosure for one of the shelves at the sidebar's end.
+    function drawToggle(shelf) {
+        const toggle = () => setView({ closed: { ...store.Get().closed, [shelf.id]: !shelf.closed } });
+        return ui.row(
             {
-                key: `shelf ${shelf.id}`, w: "full", h: 26, px: 6, gap: 6, align: "center", radius: 6, hover: "surface-hover", focusable: true,
-                role: "button", label: `${shelf.title}, ${shelf.rows.length}, ${shelf.closed ? "collapsed" : "expanded"}`,
-                onPress: () => {
-                    const state = store.Get();
-                    store.Set({ ...state, closed: { ...state.closed, [shelf.id]: !shelves.isClosed(state, shelf.id) } });
-                    changed.Fire();
-                },
+                key: `shelf ${shelf.id}`, w: "full", h: 34, px: 12, gap: 8, align: "center", radius: 8, shrink: false, hover: "surface-hover", focusable: true,
+                role: "button", label: `${shelf.title}, ${shelf.rows.length}, ${shelf.closed ? "collapsed" : "expanded"}`, onPress: toggle,
             },
             [
+                ui.text(shelf.title, { weight: "medium", color: "text-weak", grow: 1 }),
+                ui.text(shelf.rows.length, { color: "text-weak", tabular: true }),
                 ui.icon(shelf.closed ? "chevron-right" : "chevron-down", { size: 12, color: "icon-weak" }),
-                ui.text(shelf.title, { size: 12, weight: "medium", color: "text-weak", grow: 1 }),
-                shelf.closed && urgent && ui.box({ key: `urgent ${shelf.id}`, label: urgent.label, w: 6, h: 6, radius: 3, fill: urgent.color }),
-                ui.text(shelf.rows.length, { size: 11, color: "text-weaker", tabular: true }),
-            ].filter(Boolean),
+            ],
         );
-        if (shelf.closed) return [header];
+    }
 
-        const body = [];
-        let day = null;
-        for (const row of shelf.id === "settled" ? shelf.rows.slice(0, settledRows) : shelf.rows) {
-            if (shelf.id === "inbox") {
-                const next = shelves.dayOf(shelves.activity(row.session), now);
-                if (next !== day) body.push(ui.text(next, { key: `day ${next}`, size: 11, color: "text-weaker", px: 6, pt: 4, pb: 2 }));
-                day = next;
-            }
-            body.push(drawRow(row, routed, now));
-        }
-        const more = shelf.id === "settled" ? shelf.rows.length - settledRows : 0;
+    function drawSettled(shelf, routed, now) {
+        const rows = shelf.rows.slice(0, settledRows).map((row) => drawParked(row, routed, now));
+        const more = shelf.rows.length - settledRows;
         if (more > 0) {
+            const label = `Show more (${more})`;
             const showMore = () => {
                 settledRows += SETTLED_PAGE;
                 changed.Fire();
             };
-            const label = `Show more (${more})`;
-            body.push(
-                ui.row({ key: "more", w: "full", h: 26, px: 20, align: "center", radius: 6, hover: "surface-hover", role: "button", focusable: true, label, onPress: showMore }, [
-                    ui.text(label, { size: 11, color: "text-weak" }),
-                ]),
-            );
+            rows.push(ui.row({ key: "more", w: "full", h: 30, px: 12, align: "center", radius: 8, hover: "surface-hover", role: "button", focusable: true, label, onPress: showMore }, [
+                ui.text(label, { size: 12, color: "text-weak" }),
+            ]));
         }
-        return [header, ui.col({ key: `rows ${shelf.id}`, w: "full", gap: 1, shrink: false }, body)];
+        return ui.col({ key: "rows settled", w: "full", maxH: SETTLED_HEIGHT, shrink: false, scrollY: true, gap: 2 }, rows);
     }
+
+    function drawShelves(state, sessions, routed, now, alone) {
+        const by = Object.fromEntries(shelves.arrange(state, sessions).map((shelf) => [shelf.id, shelf]));
+        const { pinned, inbox, working, snoozed, settled } = by;
+        const drafts = alone ? Tabs.List().filter((tab) => tab.kind === "draft").map(drawDraft) : [];
+        const list = [
+            pinned.rows.length > 0 && ui.col({ key: "shelf pinned", w: "full", gap: 2, shrink: false, role: "list", label: `Pinned, ${pinned.rows.length}` }, pinned.rows.map((row) => drawPinned(row, routed, now))),
+            pinned.rows.length > 0 && (inbox.rows.length > 0 || drafts.length > 0) && ui.divider({ key: "pinned end", mx: 12, my: 6 }),
+            ui.col({ key: "shelf inbox", w: "full", gap: 2, shrink: false, role: "list", label: `Inbox, ${inbox.rows.length}` }, [
+                ...drafts,
+                ...inbox.rows.map((row) => drawCard(row, routed, now)),
+            ]),
+            inbox.rows.length === 0 && drafts.length === 0 && drawEmpty(state.project ? "Nothing here in this project" : "Inbox clear"),
+        ];
+        const dock = [
+            working.rows.length > 0 && drawToggle(working),
+            working.rows.length > 0 && !working.closed && ui.col({ key: "rows working", w: "full", gap: 2, shrink: false }, working.rows.map((row) => drawCard(row, routed, now))),
+            snoozed.rows.length > 0 && drawToggle(snoozed),
+            snoozed.rows.length > 0 && !snoozed.closed && ui.col({ key: "rows snoozed", w: "full", gap: 2, shrink: false }, snoozed.rows.map((row) => drawParked(row, routed, now))),
+            drawToggle(settled),
+            !settled.closed && drawSettled(settled, routed, now),
+        ];
+        return [list.filter(Boolean), dock.filter(Boolean)];
+    }
+
+    function drawResults(state, sessions, routed, now, text) {
+        const found = shelves.search(state, sessions, text);
+        if (!found.length) {
+            const more = ui.button({ key: "search all", text: "Search all sessions", size: "small", variant: "ghost", onPress: () => Commands.Run("sessions") });
+            return [drawEmpty("No matches", more)];
+        }
+        return [ui.col({ key: "search results", w: "full", gap: 2, shrink: false, role: "list", label: `Results, ${found.length}` }, found.map((row) => drawCard(row, routed, now)))];
+    }
+
+    query.Changed.Connect(() => changed.Fire());
+    query.KeyPressed.Connect((key) => {
+        if (key !== "Escape") return;
+        query.SetText("");
+        query.Blur();
+    });
 
     // Draws nothing: this slot is told the window's height.
     let windowHeight = 0;
@@ -299,24 +478,6 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
-    const NAVIGATION = [
-        { command: "session.new", icon: "edit", label: "New session", keys: "tab.new" },
-        { command: "sessions", icon: "magnifying-glass", label: "Search sessions" },
-        { command: "home", icon: "house", label: "Home" },
-    ];
-    ctx.AddSlot({
-        id: "navigation",
-        at: "sidebar.header",
-        render: () => {
-            store.Version();
-            if (store.Get().showNative) return null;
-            return ui.row({ key: "shelves-navigation", gap: 2 }, NAVIGATION.map(({ command, icon, label, keys }) => {
-                const bind = Commands.Keybind(keys ?? command);
-                return ui.iconButton({ key: `go ${command}`, icon, label, help: bind ? `${label} ${bind}` : label, size: "small", color: "icon-weak", onPress: () => Commands.Run(command) });
-            }));
-        },
-    });
-
     ctx.AddSlot({
         id: "list",
         at: "sidebar.section",
@@ -324,16 +485,19 @@ module.exports = plugin.defineWindow((ctx) => {
             changed.Version();
             store.Version();
             const now = Date.now();
+            const state = store.Get();
             const routed = Sessions.Routed();
-            const arranged = shelves.arrange(store.Get(), readSessions());
-            const alone = !store.Get().showNative;
+            const sessions = readSessions();
+            const alone = !state.showNative;
+            const text = query.Text().trim();
+            const [list, dock] = text ? [drawResults(state, sessions, routed, now, text), []] : drawShelves(state, sessions, routed, now, alone);
             const height = alone ? { h: Math.max(SHARED_HEIGHT / 2, windowHeight - HEADER_HEIGHT) } : { maxH: SHARED_HEIGHT };
-            const drafts = alone ? Tabs.List().filter((tab) => tab.kind === "draft").map(drawDraft) : [];
-            const list = ui.col({ key: "shelves", w: "full", ...height, shrink: false, scrollY: true, gap: 1, pb: 12, role: "region", label: "Shelves" }, [
-                ...drafts,
-                ...arranged.flatMap((shelf) => drawShelf(shelf, routed, now)),
-            ]);
-            return alone ? ui.col({ key: "cover", w: "full", h: TALLER_THAN_ANY_WINDOW, shrink: false }, [list]) : list;
+            const shelf = ui.col({ key: "shelves", w: "full", ...height, shrink: false, role: "region", label: "Shelves" }, [
+                drawHeader(),
+                ui.col({ key: "list", w: "full", grow: 1, minH: 0, shrink: true, scrollY: true, gap: 2, px: 6, pt: 2, pb: 8 }, list),
+                dock.length > 0 && ui.frame({ key: "dock", w: "full", shrink: false, gap: 2, px: 6, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
+            ].filter(Boolean));
+            return alone ? ui.col({ key: "cover", w: "full", h: TALLER_THAN_ANY_WINDOW, shrink: false }, [shelf]) : shelf;
         },
     });
 
@@ -374,7 +538,12 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    ctx.AddCommand({ id: "search", title: "Shelves: Search sessions", run: () => query.Focus() });
+    // The shelves cover the app's own way there.
+    ctx.AddCommand({ id: "home", title: "Shelves: Go to Home", run: () => Commands.Run("home") });
+
     Sessions.Changed.Connect(sync);
+    Sessions.RoutedChanged.Connect(sync);
     Tabs.Changed.Connect(() => changed.Fire());
     store.Changed.Connect(() => changed.Fire());
     sync();
