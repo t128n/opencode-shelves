@@ -363,7 +363,7 @@ module.exports = plugin.defineWindow((ctx) => {
             tile(project),
             ui.text(title, { grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: "text-base", hoverGroupColor: "text-strong" }),
             hovered === key
-                ? ui.button({ key: `act ${key}`, text: back, label: `${back}: ${title}`, size: "small", variant: "neutral", shrink: false, onPress: () => unpark(session) })
+                ? rowButton(`act ${key}`, "inbox", `${back}: ${title}`, () => unpark(session), true)
                 : ui.text(when, { size: 12, color: "text-weak", noWrap: true, tabular: true }),
         ]);
     }

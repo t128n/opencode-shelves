@@ -37,6 +37,8 @@ export async function startMockLlm() {
     else if (tools.length && !answered && /\bquestion\b/.test(prompt))
       call("question", { questions: [{ question: "Which one?", header: "Pick", options: [{ label: "A", description: "First" }, { label: "B", description: "Second" }] }] });
     else {
+      // As a real model would: a run that ends at once can pass before the app reports it as busy.
+      await new Promise((resolve) => setTimeout(resolve, 400));
       send({ role: "assistant", content: "Done." });
       send({}, "stop");
     }

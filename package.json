@@ -11,7 +11,7 @@
     "./gui-experimental": "./plugin.toml"
   },
   "scripts": {
-    "test": "node --test test/",
-    "e2e": "node --test --test-reporter=spec e2e/"
+    "test": "node --test test/*.test.cjs",
+    "e2e": "node --test --test-reporter=spec e2e/*.test.mjs"
   }
 }

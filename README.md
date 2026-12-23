@@ -91,6 +91,9 @@ npm test       # rules only
 npm run e2e    # the installed app, headless
 ```
 
+`OPENCODE_APP` points `e2e` at another copy of the app: an `OpenCode.app` on macOS, or the folder a `.deb` is unpacked in on Linux.
+`.github/workflows/tests.yml` runs both on pull requests and every week against the latest OpenCode release. If the weekly run fails, it opens an issue.
+
 `e2e` runs the real Desktop and server with a mock model. Home, config, data and app folders all point
 into a temporary folder. `KEEP=1` keeps that folder; `SHOTS=your_folder_here` saves screenshots to an existing folder.
 

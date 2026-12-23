@@ -44,7 +44,7 @@ async function settle(name) {
 }
 
 async function command(title) {
-  await h.ui.press("p", { shift: true, super: true });
+  await h.ui.press("p", { shift: true, mod: true });
   await sleep(400);
   await h.ui.type(title);
   await sleep(500);
@@ -59,7 +59,7 @@ before(async () => {
   await until("the old runs to end", async () => (await Promise.all(["old", "oldError"].map((name) => h.api("GET", `/api/session/${ids[name]}`)))).every(({ time }) => time.idle >= time.busy));
   await sleep(300);
   await h.launch();
-  await h.ui.press(",", { super: true });
+  await h.ui.press(",", { mod: true });
   await h.ui.click("the Sidebar layout", (node) => node.id === "new-nav-mode-sessions");
   await h.ui.click("Back to app", (node) => node.id === "settings-back");
 });
@@ -102,7 +102,7 @@ test("settles from the row, and the toast undoes it", async () => {
 test("undoes with the keyboard", async () => {
   await settle("done");
   await until("done to leave the inbox", async () => !(await shelves()).inbox.includes("done"));
-  await h.ui.press("z", { super: true });
+  await h.ui.press("z", { mod: true });
   await onShelf("done", "inbox");
 });
 
@@ -234,16 +234,18 @@ test("adds its actions to the app's session menu on Home", async () => {
 
 test("many sessions scroll inside the sidebar", async () => {
   for (let i = 0; i < 40; i++) await h.api("POST", "/api/session", { title: `bulk ${i}`, location: { directory: h.project } });
-  await until("the bulk sessions", async () => /, 4\d$/.test((await h.ui.find((node) => node.id === "shelf inbox"))?.label ?? ""));
-  const dock = await h.ui.find((node) => node.id === "dock");
+  await until("the bulk sessions", async () => /, 4\d$/.test((await h.ui.nodes()).find((node) => node.id === "shelf inbox")?.label ?? ""));
+  const dock = await h.ui.find((node) => /^shelf (working|snoozed|settled)$/.test(node.id));
   const ends = (await h.ui.nodes()).filter((node) => node.place && node.id.startsWith("row ") && node.place.y < dock.place.y).map(({ place }) => place.y + place.height);
   assert.ok(Math.max(...ends) > dock.place.y - 100, `rows end at ${Math.max(...ends)}, the dock starts at ${dock.place.y}`);
   await shot("5-many");
-  const last = (await shelves()).inbox.at(-1);
+  // Only the rows on screen are listed.
+  const lastRow = async () => (await h.ui.nodes()).findLast((node) => node.place && node.id.startsWith("row ") && node.place.y < dock.place.y);
+  const before = await lastRow();
   for (let i = 0; i < 80; i++) await h.ui.call("ui.mouse", { action: "scroll", x: 120, y: 300, direction: "down" });
-  await until("the last inbox row in full, above the dock", async () => {
-    const node = await h.ui.find(row(last));
-    return node && node.place.y + node.place.height <= dock.place.y;
+  await until("another last row, in full above the dock", async () => {
+    const { id, place } = await lastRow();
+    return id !== before.id && place.y + place.height <= dock.place.y;
   });
 });
 
