@@ -312,7 +312,7 @@ function Card({ session: s, selected, onOpen, onPin, onSettle }: { session: Sess
           </span>
         )}
       </div>
-      <div className={cn("truncate text-sm leading-[18px] font-medium", look || selected ? "text-foreground" : "text-foreground/80")}>{s.title}</div>
+      <div className="truncate text-sm leading-[18px] font-medium">{s.title}</div>
       <div className="truncate text-xs text-muted-foreground">{s.model}</div>
     </div>
   )
