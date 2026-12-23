@@ -4,6 +4,8 @@ An OpenCode Desktop plugin that turns the sidebar’s session list into an inbox
 then the **Inbox**, where each row says what it needs: an approval, an answer, a look at a failure, or just a read
 of what got done. **Working**, **Snoozed** and **Settled** fold away at the sidebar’s end.
 
+Try the demo at [opencode-shelves.t128n.dev](https://opencode-shelves.t128n.dev/).
+
 <table>
   <tr>
     <td><img src="docs/screenshots/inbox.png" width="240" alt="Pinned session on top, then inbox rows marked Needs approval, Question and Failed, with Working and Settled folded at the end"></td>
