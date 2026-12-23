@@ -8,10 +8,10 @@ for (const install of ["config", "config ~", "folder"]) {
       await h.ready();
       await h.launch();
       await h.ui.click("Enable", (node) => node.id === "plugin-trust-enable");
-      await h.ui.press(",", { super: true });
+      await h.ui.press(",", { mod: true });
       await h.ui.click("the Sidebar layout", (node) => node.id === "new-nav-mode-sessions");
       await h.ui.click("Back to app", (node) => node.id === "settings-back");
-      await until("the shelves", () => h.ui.find((node) => node.id === "shelf inbox"));
+      await until("the shelves", () => h.ui.find((node) => node.id === "shelf settled"));
     } finally {
       await h.stop();
     }

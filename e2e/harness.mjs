@@ -9,7 +9,11 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { startMockLlm } from "./mock-llm.mjs";
 
-const APP = process.env.OPENCODE_APP ?? "/Applications/OpenCode.app";
+const MAC = process.platform === "darwin";
+// On Linux, the folder the .deb is unpacked in: "/" when it is installed.
+const APP = process.env.OPENCODE_APP ?? (MAC ? "/Applications/OpenCode.app" : "/");
+const CLI = path.join(APP, MAC ? "Contents/Resources/opencode-cli" : "usr/share/opencode/opencode-cli");
+const DESKTOP = path.join(APP, MAC ? "Contents/MacOS/OpenCode" : "usr/bin/opencode");
 const PLUGIN = path.resolve(import.meta.dirname, "..");
 
 const freePort = () =>
@@ -115,7 +119,7 @@ export async function start({ snoozeHour, install = "flag" } = {}) {
     const json = raw ? JSON.parse(raw) : undefined;
     return json?.data ?? json;
   };
-  run("server", path.join(APP, "Contents/Resources/opencode-cli"), ["serve", "--hostname", "127.0.0.1", "--port", String(port)]);
+  run("server", CLI, ["serve", "--hostname", "127.0.0.1", "--port", String(port)]);
 
   let desktop;
   let socket;
@@ -135,7 +139,7 @@ export async function start({ snoozeHour, install = "flag" } = {}) {
       path.join(registry, "shelves.json"),
       JSON.stringify({ endpoints: { ui: `ws://127.0.0.1:${uiPort}` }, viewport: { cols: 1280, rows: 900 }, display: { scale: 2, theme: "dark" } }),
     );
-    desktop = run("desktop", path.join(APP, "Contents/MacOS/OpenCode"), ["--server", base, "--directory", project, ...(install === "flag" ? ["--plugin-dir", plugin] : [])], {
+    desktop = run("desktop", DESKTOP, ["--server", base, "--directory", project, ...(install === "flag" ? ["--plugin-dir", plugin] : [])], {
       OPENCODE_DRIVE: "shelves",
       DRIVE_REGISTRY_DIR: registry,
       RUNE_DIRS_ROOT: dir("rune"),
@@ -196,7 +200,8 @@ export async function start({ snoozeHour, install = "flag" } = {}) {
       await ui.call("ui.mouse", { action: "move", x: Math.round(place.x + place.width / 2), y: Math.round(place.y + place.height / 2) });
       await sleep(400);
     },
-    press: (key, modifiers = {}) => ui.call("ui.press", { key, modifiers }),
+    /** `mod` is Cmd on macOS and Ctrl elsewhere. */
+    press: (key, { mod, ...modifiers } = {}) => ui.call("ui.press", { key, modifiers: { ...modifiers, ...(mod && { [MAC ? "super" : "ctrl"]: true }) } }),
     type: (text) => ui.call("ui.type", { text }),
     async screenshot(file) {
       fs.writeFileSync(file, Buffer.from((await ui.call("ui.captureImage")).data, "base64"));
