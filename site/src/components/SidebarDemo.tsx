@@ -230,12 +230,9 @@ export default function SidebarDemo({ className, still }: { className?: string; 
                     <Tile project={s.project} />
                     <span className="min-w-0 flex-1 truncate">{s.title}</span>
                     <span className="text-xs text-muted-foreground group-hover:hidden">{s.age}</span>
-                    <button
-                      onClick={() => put(s, undefined, "Session moved back")}
-                      className="relative hidden h-6 rounded-md bg-muted px-2 text-xs font-medium text-foreground group-hover:block"
-                    >
-                      Move to inbox
-                    </button>
+                    <span className="relative -my-1 -mr-0.5 hidden group-hover:flex">
+                      <Act label={`Move to inbox: ${s.title}`} onClick={() => put(s, undefined, "Session moved back")} strong><Inbox /></Act>
+                    </span>
                   </Row>
                 ))}
               </div>
