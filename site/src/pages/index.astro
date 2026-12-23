@@ -49,7 +49,7 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
 ---
 
 <Base
-  title="opencode-shelves | Settle it. Move on."
+  title="Shelves: an inbox sidebar for OpenCode Desktop"
   description="Shelves turns the OpenCode Desktop sidebar into an inbox: what needs you is on top, what is done is out of the way. Based on the thread sidebar of T3 Code."
 >
   <header class="sticky top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl">
@@ -82,6 +82,7 @@ const link = "text-foreground underline underline-offset-4 decoration-foreground
           </p>
           <div class="rise mt-10 flex max-w-lg flex-col gap-6" style="animation-delay:240ms">
             <CopyCommand client:load cmd={INSTALL} />
+            <a href={REPO} class={buttonVariants({ variant: "outline", size: "lg", className: "self-start" })}>Star on GitHub</a>
             <p class="text-sm text-muted-foreground">
               The system comes from <a class={link} href={T3}>T3 Code</a>. <a class={link} href="#credit">Full credit below.</a>
             </p>
