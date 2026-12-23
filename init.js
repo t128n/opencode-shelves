@@ -12,7 +12,11 @@ const UNDO_SECONDS = 5;
 // a box taller than any window pushes them out of the sidebar, also while the window is resized.
 const TALLER_THAN_ANY_WINDOW = 10_000;
 // What the sidebar's header takes off the height that `window.right` reports.
-const HEADER_HEIGHT = 60;
+const HEADER_HEIGHT = 48;
+// The host's gap below the header, which the shelves take back.
+const SECTION_GAP = 12;
+// The host's padding beside a section. The dock's line runs across it.
+const SECTION_INSET = 11;
 // Beside the app's own list the shelves leave it room.
 const SHARED_HEIGHT = 440;
 // The settled list scrolls on its own above the sidebar's end.
@@ -321,7 +325,6 @@ module.exports = plugin.defineWindow((ctx) => {
         const title = titleOf(session);
         const signal = SIGNALS[row.signal];
         const parked = PARKED.has(row.shelf);
-        const loud = !parked && (signal || isRouted(session, routed));
         const buttons = row.shelf === "inbox" || row.shelf === "pinned" ? [
             rowButton(`pin ${key}`, row.entry.pinned ? "pin-filled" : "pin", `${row.entry.pinned ? "Unpin" : "Pin"}: ${title}`, () => togglePin(session)),
             row.shelf === "inbox" && shelves.canSettle(session) && rowButton(`act ${key}`, "settle", `Settle: ${title}`, () => settle(session), true),
@@ -333,7 +336,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.text(project.name, { size: 12, color: "text-weak", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true }),
                 hovered === key && buttons.length > 0 ? ui.row({ gap: 2, mr: -3, shrink: false }, buttons) : aside(row, now, { quiet: parked }),
             ]),
-            ui.text(title, { size: 14, lineHeight: 18, weight: "medium", noWrap: true, truncate: true, w: "full", color: loud ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
+            ui.text(title, { size: 14, lineHeight: 18, weight: "medium", noWrap: true, truncate: true, w: "full", color: parked ? "text-base" : "text-strong", hoverGroupColor: "text-strong" }),
             model && ui.text(model, { size: 12, color: "text-weak", noWrap: true, truncate: true, w: "full" }),
         ].filter(Boolean));
     }
@@ -344,7 +347,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const title = titleOf(session);
         return rowFrame(row, routed, { direction: "row", h: 30, pl: 4, pr: 8, gap: 6, align: "center", label: `${title}, pinned` }, [
             ui.iconButton({ key: `pin ${key}`, icon: "pin-filled", label: `Unpin: ${title}`, help: "Unpin", size: "small", color: "icon-weak", onPress: () => togglePin(session) }),
-            ui.text(title, { size: 14, weight: "medium", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: isRouted(session, routed) ? "text-strong" : "text-base", hoverGroupColor: "text-strong" }),
+            ui.text(title, { size: 14, weight: "medium", grow: 1, minW: 0, shrink: true, noWrap: true, truncate: true, color: "text-strong" }),
             aside(row, now),
         ]);
     }
@@ -410,7 +413,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     color: filtered || filterOpen ? "icon-strong" : "icon-weak", onPress: openFilter,
                 }),
                 !state.showNative && ui.iconButton({ key: "go project.add", icon: "folder-add", label: "Add project", help: "Add project", size: "small", color: "icon-weak", onPress: () => Layout.OpenProject(Servers.Current() ?? "local") }),
-                !state.showNative && ui.iconButton({ key: "go session.new", icon: "compose", label: "New session", help: bind ? `New session ${bind}` : "New session", size: "small", color: "icon-base", onPress: () => Commands.Run("session.new") }),
+                !state.showNative && ui.iconButton({ key: "go session.new", icon: "compose", label: "New session", help: bind ? `New session ${bind}` : "New session", size: "small", color: "icon-strong", onPress: () => Commands.Run("session.new") }),
+                ui.box({ key: "toggle divider", w: 1, h: 16, ml: 4, shrink: false, fill: "border-base" }),
             ].filter(Boolean));
         },
     });
@@ -526,9 +530,9 @@ module.exports = plugin.defineWindow((ctx) => {
             const shelf = ui.col({ key: "shelves", w: "full", ...height, shrink: false, role: "region", label: "Shelves" }, [
                 drawSearch(),
                 ui.col({ key: "list", w: "full", grow: 1, minH: 0, shrink: true, scrollY: true, gap: 1, pb: 8 }, list),
-                dock.length > 0 && ui.frame({ key: "dock", w: "full", shrink: false, gap: 1, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
+                dock.length > 0 && ui.frame({ key: "dock", mx: -SECTION_INSET, px: SECTION_INSET, shrink: false, gap: 1, pt: 4, pb: 8, border: "border-weak", borderSides: [1, 0, 0, 0] }, dock),
             ].filter(Boolean));
-            return alone ? ui.col({ key: "cover", w: "full", h: TALLER_THAN_ANY_WINDOW, shrink: false }, [shelf]) : shelf;
+            return alone ? ui.col({ key: "cover", w: "full", h: TALLER_THAN_ANY_WINDOW, mt: -SECTION_GAP, shrink: false }, [shelf]) : shelf;
         },
     });
 
